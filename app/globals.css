@@ -1221,6 +1221,460 @@ tbody tr:last-child td {
   color: rgb(255 255 255 / 0.78) !important;
 }
 
+/* The client shell uses the same consumer-facing blue system; admin stays unchanged. */
+.surface-client {
+  --client-shell-primary: #0867f5;
+  --client-shell-primary-hover: #0759d7;
+  --client-shell-primary-soft: #edf4ff;
+  --client-shell-line: #e6ebf2;
+  --client-shell-text: #101828;
+  --client-shell-muted: #768394;
+  overflow-x: clip;
+}
+
+.surface-client .global-header {
+  border-color: var(--client-shell-line);
+  box-shadow: 0 1px 2px rgb(16 24 40 / 4%);
+}
+
+.surface-client .brand-mark {
+  background: linear-gradient(145deg, #247dff, var(--client-shell-primary));
+  box-shadow: 0 7px 16px rgb(8 103 245 / 18%);
+}
+
+.surface-client .brand-name {
+  color: var(--client-shell-text);
+}
+
+.surface-client .brand-name small,
+.surface-client .timezone-label,
+.surface-client .role-trigger-copy small {
+  color: var(--client-shell-muted);
+}
+
+.surface-client .surface-switch {
+  border-color: var(--client-shell-line);
+  background: #f4f6f9;
+}
+
+.surface-client .surface-switch button.is-active {
+  color: var(--client-shell-primary);
+}
+
+.surface-client .mock-stamp {
+  border-color: #cdddf5;
+  background: var(--client-shell-primary-soft);
+  color: #24568f;
+}
+
+.surface-client .locale-control select,
+.surface-client .role-trigger {
+  border-color: var(--client-shell-line);
+}
+
+.surface-client .role-avatar {
+  background: var(--client-shell-primary-soft);
+  color: var(--client-shell-primary);
+}
+
+.surface-client .demo-disclaimer {
+  border-color: #dce7f5;
+  background: #f2f7ff;
+  color: #315985;
+}
+
+.surface-client .demo-disclaimer .audit-counter,
+.surface-client .demo-account-chip {
+  border-color: #cbdcf4;
+  color: #315985;
+}
+
+.surface-client .developer-fab {
+  border-color: var(--client-shell-primary);
+  background: var(--client-shell-primary);
+  box-shadow: 0 10px 28px rgb(8 103 245 / 20%);
+}
+
+.surface-client .developer-fab:hover {
+  background: var(--client-shell-primary-hover);
+}
+
+/* C-end client visual system, inspired by the reference user center.
+   This layer changes presentation only; page structure and workflows stay intact. */
+.client-portal-c {
+  --client-primary: #0867f5;
+  --client-primary-hover: #0759d7;
+  --client-primary-pressed: #064bb6;
+  --client-primary-soft: #edf4ff;
+  --client-primary-softer: #f5f8ff;
+  --client-canvas: #f7f8fa;
+  --client-surface: #ffffff;
+  --client-surface-soft: #f4f6f9;
+  --client-line: #e6ebf2;
+  --client-line-strong: #d7e0ec;
+  --client-text: #101828;
+  --client-text-secondary: #344054;
+  --client-muted: #768394;
+  --client-shadow: 0 1px 2px rgb(16 24 40 / 4%);
+  --client-shadow-hover: 0 12px 30px rgb(16 24 40 / 8%);
+  min-height: 100vh;
+  background:
+    radial-gradient(circle at 76% -12%, rgb(8 103 245 / 5%), transparent 32rem),
+    var(--client-canvas) !important;
+  color: var(--client-text) !important;
+}
+
+.client-portal-c ::selection {
+  background: #dbe9ff;
+  color: #0b3d91;
+}
+
+.client-portal-c button:focus-visible,
+.client-portal-c a:focus-visible,
+.client-portal-c input:focus-visible,
+.client-portal-c select:focus-visible,
+.client-portal-c textarea:focus-visible,
+.client-portal-c [tabindex]:focus-visible {
+  box-shadow: 0 0 0 3px rgb(8 103 245 / 16%);
+  outline: 2px solid var(--client-primary);
+  outline-offset: 2px;
+}
+
+.client-sidebar {
+  border-color: var(--client-line) !important;
+  background: rgb(255 255 255 / 96%) !important;
+  box-shadow: 12px 0 36px rgb(16 24 40 / 2%);
+}
+
+.client-sidebar > div,
+.client-sidebar > nav + div {
+  border-color: var(--client-line) !important;
+}
+
+.client-brand-mark {
+  border-radius: 12px !important;
+  background: linear-gradient(145deg, #247dff, var(--client-primary)) !important;
+  box-shadow: 0 8px 18px rgb(8 103 245 / 20%);
+}
+
+.client-nav-item {
+  color: var(--client-text-secondary) !important;
+}
+
+.client-nav-item:hover {
+  background: var(--client-surface-soft) !important;
+  color: var(--client-text) !important;
+}
+
+.client-nav-item.is-active {
+  background: var(--client-primary-soft) !important;
+  box-shadow: inset 3px 0 0 var(--client-primary);
+  color: var(--client-primary) !important;
+}
+
+.client-user-card {
+  border-color: var(--client-line) !important;
+  background: var(--client-surface-soft) !important;
+  box-shadow: none;
+}
+
+.client-topbar {
+  border-color: var(--client-line) !important;
+  background: rgb(247 248 250 / 88%) !important;
+}
+
+.client-mobile-nav {
+  border-color: var(--client-line) !important;
+  box-shadow: 0 22px 54px rgb(16 24 40 / 16%) !important;
+}
+
+.client-main {
+  animation: client-content-in 260ms cubic-bezier(0.2, 0, 0, 1);
+}
+
+@keyframes client-content-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.client-page-header {
+  margin-bottom: 22px;
+}
+
+.client-page-header h1 {
+  color: var(--client-text) !important;
+  font-weight: 700;
+  letter-spacing: -0.035em;
+}
+
+.client-page-header > div > p:first-child {
+  color: var(--client-primary) !important;
+  letter-spacing: 0.13em;
+}
+
+.client-page-header > div > p:last-child,
+.client-section-header p {
+  color: var(--client-muted) !important;
+}
+
+.client-section-header h2 {
+  color: var(--client-text) !important;
+}
+
+.client-surface {
+  border-color: var(--client-line) !important;
+  background: var(--client-surface) !important;
+  box-shadow: var(--client-shadow) !important;
+}
+
+.client-task-card {
+  border-color: var(--client-line) !important;
+  border-radius: 16px !important;
+  box-shadow: var(--client-shadow) !important;
+}
+
+.client-task-card:hover {
+  border-color: #c9d7ea !important;
+  box-shadow: var(--client-shadow-hover) !important;
+}
+
+.client-button {
+  border-radius: 10px !important;
+  box-shadow: none;
+  font-weight: 650;
+}
+
+.client-button--primary {
+  border-color: var(--client-primary) !important;
+  background: var(--client-primary) !important;
+  color: #fff !important;
+}
+
+.client-button--primary:hover {
+  border-color: var(--client-primary-hover) !important;
+  background: var(--client-primary-hover) !important;
+  box-shadow: 0 7px 18px rgb(8 103 245 / 18%);
+}
+
+.client-button--primary:active {
+  border-color: var(--client-primary-pressed) !important;
+  background: var(--client-primary-pressed) !important;
+}
+
+.client-button--secondary {
+  border-color: var(--client-line-strong) !important;
+  background: #fff !important;
+  color: var(--client-text-secondary) !important;
+}
+
+.client-button--secondary:hover {
+  border-color: #abc2e2 !important;
+  background: var(--client-primary-softer) !important;
+  color: var(--client-primary) !important;
+}
+
+.client-button--ghost {
+  color: var(--client-text-secondary) !important;
+}
+
+.client-button--ghost:hover {
+  background: var(--client-surface-soft) !important;
+  color: var(--client-primary) !important;
+}
+
+.client-workspace-tabs {
+  border-color: var(--client-line) !important;
+  background: #fff !important;
+  box-shadow: var(--client-shadow) !important;
+}
+
+.client-workspace-tabs [role="tab"][aria-selected="true"] {
+  background: var(--client-primary-soft) !important;
+  color: var(--client-primary) !important;
+}
+
+.client-workspace-tabs [role="tab"][aria-selected="false"]:hover {
+  background: var(--client-surface-soft) !important;
+  color: var(--client-text) !important;
+}
+
+.client-empty-state > span {
+  background: var(--client-primary-soft) !important;
+  color: var(--client-primary) !important;
+}
+
+.client-empty-state h3,
+.client-metric > p:nth-child(2) {
+  color: var(--client-text) !important;
+}
+
+.client-empty-state p,
+.client-metric > p:first-child,
+.client-metric > p:last-child {
+  color: var(--client-muted) !important;
+}
+
+.client-metric {
+  border-color: transparent !important;
+  background: var(--client-surface-soft) !important;
+}
+
+.client-dialog {
+  border-color: var(--client-line) !important;
+  box-shadow: 0 24px 72px rgb(16 24 40 / 22%) !important;
+}
+
+.client-mock-notice {
+  border-color: #cfdef4 !important;
+  background: var(--client-primary-softer) !important;
+  color: #305687 !important;
+}
+
+.client-portal-c input:not([type="checkbox"]):not([type="radio"]),
+.client-portal-c select,
+.client-portal-c textarea {
+  border-color: var(--client-line-strong) !important;
+  background: #fff !important;
+  color: var(--client-text-secondary) !important;
+}
+
+.client-portal-c input:not([type="checkbox"]):not([type="radio"]):hover,
+.client-portal-c select:hover,
+.client-portal-c textarea:hover {
+  border-color: #b7c6d9 !important;
+}
+
+.client-portal-c input:not([type="checkbox"]):not([type="radio"]):focus,
+.client-portal-c select:focus,
+.client-portal-c textarea:focus {
+  border-color: var(--client-primary) !important;
+  box-shadow: 0 0 0 3px rgb(8 103 245 / 11%) !important;
+}
+
+/* Re-map the legacy green brand utilities only inside the client. */
+.client-portal-c .bg-\[\#174f43\],
+.client-portal-c .bg-\[\#174d40\],
+.client-portal-c .bg-\[\#2b7667\] {
+  background-color: var(--client-primary) !important;
+}
+
+.client-portal-c .bg-\[\#e8f1ee\],
+.client-portal-c .bg-\[\#eaf3f0\],
+.client-portal-c .bg-\[\#eaf0ee\],
+.client-portal-c .bg-\[\#dcebe6\],
+.client-portal-c .bg-\[\#edf4f2\] {
+  background-color: var(--client-primary-soft) !important;
+}
+
+.client-portal-c .bg-\[\#f4f7f6\],
+.client-portal-c .bg-\[\#f8faf9\],
+.client-portal-c .bg-\[\#f7faf9\],
+.client-portal-c .bg-\[\#f4f8f7\],
+.client-portal-c .bg-\[\#f2f6f5\],
+.client-portal-c .bg-\[\#f0f4f3\],
+.client-portal-c .bg-\[\#fbfcfc\] {
+  background-color: var(--client-surface-soft) !important;
+}
+
+.client-portal-c .text-\[\#174f43\],
+.client-portal-c .text-\[\#174d40\],
+.client-portal-c .text-\[\#2b7667\],
+.client-portal-c .text-\[\#245a4c\],
+.client-portal-c .text-\[\#285c50\],
+.client-portal-c .text-\[\#23634e\],
+.client-portal-c .text-\[\#1c6656\],
+.client-portal-c .text-\[\#2a6f5f\] {
+  color: var(--client-primary) !important;
+}
+
+.client-portal-c .text-\[\#132e28\],
+.client-portal-c .text-\[\#17352e\],
+.client-portal-c .text-\[\#173a31\],
+.client-portal-c .text-\[\#173c33\],
+.client-portal-c .text-\[\#183a32\],
+.client-portal-c .text-\[\#183b32\],
+.client-portal-c .text-\[\#193d34\],
+.client-portal-c .text-\[\#1b4037\],
+.client-portal-c .text-\[\#1c4138\] {
+  color: var(--client-text) !important;
+}
+
+.client-portal-c .text-\[\#294d44\],
+.client-portal-c .text-\[\#314e47\],
+.client-portal-c .text-\[\#34564e\],
+.client-portal-c .text-\[\#34574e\],
+.client-portal-c .text-\[\#35554d\],
+.client-portal-c .text-\[\#35574e\],
+.client-portal-c .text-\[\#36574f\],
+.client-portal-c .text-\[\#405d56\],
+.client-portal-c .text-\[\#47645d\],
+.client-portal-c .text-\[\#48635d\],
+.client-portal-c .text-\[\#536e67\],
+.client-portal-c .text-\[\#5f746e\],
+.client-portal-c .text-\[\#60756f\] {
+  color: var(--client-text-secondary) !important;
+}
+
+.client-portal-c .text-\[\#647772\],
+.client-portal-c .text-\[\#667a74\],
+.client-portal-c .text-\[\#687570\],
+.client-portal-c .text-\[\#687974\],
+.client-portal-c .text-\[\#687a75\],
+.client-portal-c .text-\[\#6a7c77\],
+.client-portal-c .text-\[\#6b7b77\],
+.client-portal-c .text-\[\#6b7d77\],
+.client-portal-c .text-\[\#6d7e79\],
+.client-portal-c .text-\[\#70807b\],
+.client-portal-c .text-\[\#70817c\],
+.client-portal-c .text-\[\#71817d\],
+.client-portal-c .text-\[\#71827d\],
+.client-portal-c .text-\[\#71837e\],
+.client-portal-c .text-\[\#72827e\],
+.client-portal-c .text-\[\#74837f\],
+.client-portal-c .text-\[\#74847f\],
+.client-portal-c .text-\[\#75847f\],
+.client-portal-c .text-\[\#758681\],
+.client-portal-c .text-\[\#768681\],
+.client-portal-c .text-\[\#778681\],
+.client-portal-c .text-\[\#788783\],
+.client-portal-c .text-\[\#7a8985\],
+.client-portal-c .text-\[\#81908c\],
+.client-portal-c .text-\[\#82908c\],
+.client-portal-c .text-\[\#84928e\],
+.client-portal-c .text-\[\#8a9793\],
+.client-portal-c .text-\[\#8a9894\],
+.client-portal-c .text-\[\#929e9a\] {
+  color: var(--client-muted) !important;
+}
+
+.client-portal-c .border-\[\#cbd8d4\],
+.client-portal-c .border-\[\#cbd7d3\],
+.client-portal-c .border-\[\#cbded8\],
+.client-portal-c .border-\[\#ccd9d5\],
+.client-portal-c .border-\[\#d6e1dd\],
+.client-portal-c .border-\[\#d8e2df\],
+.client-portal-c .border-\[\#d8e3df\],
+.client-portal-c .border-\[\#dbe4e1\],
+.client-portal-c .border-\[\#dbe5e2\],
+.client-portal-c .border-\[\#dce5e2\],
+.client-portal-c .border-\[\#e0e7e5\],
+.client-portal-c .border-\[\#e0e8e5\],
+.client-portal-c .border-\[\#e0e8e6\],
+.client-portal-c .border-\[\#e1e8e5\],
+.client-portal-c .border-\[\#e1e8e6\],
+.client-portal-c .border-\[\#e1e9e7\],
+.client-portal-c .border-\[\#e5ebe9\],
+.client-portal-c .border-\[\#e6ecea\] {
+  border-color: var(--client-line) !important;
+}
+
 /* Client creation workbench: visual refinement only; the three-column layout is unchanged. */
 .creation-workbench {
   --workbench-border: #e2e9e6;
@@ -1447,4 +1901,76 @@ tbody tr:last-child td {
 .creation-workbench .text-\[\#827b6d\],
 .creation-workbench .text-\[\#8b9794\] {
   color: var(--muted);
+}
+
+/* Keep the workbench aligned with the same C-end system without changing columns. */
+.client-portal-c .creation-workbench {
+  --workbench-border: var(--client-line);
+  --workbench-border-strong: var(--client-line-strong);
+  --workbench-surface-soft: var(--client-surface-soft);
+  --workbench-surface-muted: #f1f4f8;
+  --workbench-accent-soft: var(--client-primary-soft);
+  --workbench-shadow: var(--client-shadow);
+}
+
+.client-portal-c .creation-workbench .workbench-scroll {
+  scrollbar-color: #bdc9d8 transparent;
+}
+
+.client-portal-c .creation-workbench .workbench-scroll::-webkit-scrollbar-thumb,
+.client-portal-c .creation-workbench .workbench-nav::-webkit-scrollbar-thumb,
+.client-portal-c
+  .creation-workbench
+  .workbench-history
+  ol::-webkit-scrollbar-thumb {
+  background: #bdc9d8;
+  background-clip: padding-box;
+}
+
+.client-portal-c .creation-workbench .workbench-scroll:focus-visible {
+  outline-color: var(--client-primary);
+}
+
+.client-portal-c .creation-workbench .workbench-batch:hover,
+.client-portal-c .creation-workbench .workbench-dropzone:not(.is-disabled):hover {
+  border-color: #b7c6d9;
+  background: var(--client-primary-softer);
+}
+
+.client-portal-c .creation-workbench .workbench-batch.is-selected {
+  border-color: #b9cff1;
+  background: var(--client-primary-soft);
+  box-shadow: inset 3px 0 0 var(--client-primary);
+}
+
+.client-portal-c .creation-workbench .workbench-summary-card,
+.client-portal-c .creation-workbench .workbench-summary-side,
+.client-portal-c .creation-workbench .workbench-state-card {
+  background: #fff;
+}
+
+.client-portal-c .creation-workbench .workbench-project,
+.client-portal-c .creation-workbench .workbench-subpanel,
+.client-portal-c .creation-workbench .workbench-card__footer,
+.client-portal-c .creation-workbench .workbench-appeal-panel {
+  background: var(--client-surface-soft);
+}
+
+.client-portal-c .creation-workbench .workbench-dropzone {
+  border-color: var(--client-line-strong);
+  background: #fff;
+}
+
+.client-portal-c .creation-workbench .workbench-dropzone.has-file {
+  border-color: #8ab2eb;
+  background: var(--client-primary-softer);
+  box-shadow: inset 0 0 0 1px rgb(8 103 245 / 6%);
+}
+
+.client-portal-c .creation-workbench .workbench-price-row--primary {
+  background: var(--client-primary-softer);
+}
+
+.client-portal-c .creation-workbench textarea:hover {
+  border-color: #b7c6d9;
 }

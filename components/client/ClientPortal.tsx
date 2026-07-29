@@ -587,7 +587,7 @@ function Button({
   return (
     <button
       type={type}
-      className={`inline-flex items-center justify-center gap-2 rounded-lg font-semibold transition duration-150 hover:-translate-y-px active:translate-y-0 active:scale-[.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2b7667] focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-45 ${variants[variant]} ${sizes} ${className}`}
+      className={`client-button client-button--${variant} inline-flex items-center justify-center gap-2 rounded-lg font-semibold transition duration-150 hover:-translate-y-px active:translate-y-0 active:scale-[.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2b7667] focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-45 ${variants[variant]} ${sizes} ${className}`}
       {...props}
     />
   );
@@ -605,7 +605,7 @@ function StatusBadge({ status }: { status: string }) {
     style = "border-[#bbbde4] bg-[#f1f1fb] text-[#4e5193]";
   }
   return (
-    <span className={`inline-flex items-center rounded-full border px-2.5 py-1 text-xs font-semibold ${style}`}>
+    <span className={`client-status-badge inline-flex items-center rounded-full border px-2.5 py-1 text-xs font-semibold ${style}`}>
       {status}
     </span>
   );
@@ -621,7 +621,7 @@ function Surface({
   as?: "section" | "article" | "div";
 }) {
   return (
-    <Tag className={`rounded-2xl border border-[#dce5e2] bg-white shadow-[0_1px_2px_rgba(16,54,45,.04)] ${className}`}>
+    <Tag className={`client-surface rounded-2xl border border-[#dce5e2] bg-white shadow-[0_1px_2px_rgba(16,54,45,.04)] ${className}`}>
       {children}
     </Tag>
   );
@@ -639,7 +639,7 @@ function PageHeader({
   action?: ReactNode;
 }) {
   return (
-    <header className="mb-6 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+    <header className="client-page-header mb-6 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
       <div className="max-w-3xl">
         <p className="mb-2 text-xs font-bold uppercase tracking-[0.16em] text-[#5f7b74]">{eyebrow}</p>
         <h1 className="text-2xl font-bold tracking-[-0.025em] text-[#132e28] sm:text-3xl">{title}</h1>
@@ -660,7 +660,7 @@ function SectionHeader({
   action?: ReactNode;
 }) {
   return (
-    <header className="mb-5 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+    <header className="client-section-header mb-5 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
       <div className="max-w-3xl">
         <h2 className="text-xl font-bold tracking-[-0.02em] text-[#173a31]">{title}</h2>
         <p className="mt-1.5 max-w-2xl text-sm leading-6 text-[#687974]">{description}</p>
@@ -685,7 +685,7 @@ function WorkspaceTabs<T extends string>({
     <div
       role="tablist"
       aria-label={label}
-      className="mb-6 grid gap-1 rounded-2xl border border-[#dce5e2] bg-white p-1.5 shadow-[0_1px_2px_rgba(16,54,45,.04)] sm:grid-cols-3"
+      className="client-workspace-tabs mb-6 grid gap-1 rounded-2xl border border-[#dce5e2] bg-white p-1.5 shadow-[0_1px_2px_rgba(16,54,45,.04)] sm:grid-cols-3"
     >
       {items.map(({ id, label: itemLabel, helper, icon: Icon }) => (
         <button
@@ -739,7 +739,7 @@ function EmptyState({
   description: string;
 }) {
   return (
-    <div className="flex min-h-64 flex-col items-center justify-center px-6 text-center">
+    <div className="client-empty-state flex min-h-64 flex-col items-center justify-center px-6 text-center">
       <span className="mb-4 rounded-2xl bg-[#edf3f1] p-3 text-[#41675f]">
         <Icon className="h-6 w-6" aria-hidden />
       </span>
@@ -759,7 +759,7 @@ function Metric({
   helper?: string;
 }) {
   return (
-    <div className="min-w-0 rounded-xl border border-[#e1e9e7] bg-[#fbfcfc] p-4">
+    <div className="client-metric min-w-0 rounded-xl border border-[#e1e9e7] bg-[#fbfcfc] p-4">
       <p className="text-xs font-medium text-[#6a7c77]">{label}</p>
       <p className="mt-2 truncate text-xl font-bold tracking-[-0.02em] text-[#173c33]">{value}</p>
       {helper ? <p className="mt-1 text-xs text-[#81908c]">{helper}</p> : null}
@@ -796,7 +796,7 @@ function Dialog({
         role="dialog"
         aria-modal="true"
         aria-labelledby="client-dialog-title"
-        className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-2xl border border-[#d5e0dc] bg-white p-5 shadow-[0_20px_60px_rgba(15,42,35,.24)] sm:p-6"
+        className="client-dialog max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-2xl border border-[#d5e0dc] bg-white p-5 shadow-[0_20px_60px_rgba(15,42,35,.24)] sm:p-6"
       >
         <div className="flex items-start gap-4">
           <span
@@ -830,7 +830,7 @@ function Dialog({
 
 function MockNotice({ children }: { children?: ReactNode }) {
   return (
-    <div className="flex gap-3 rounded-xl border border-[#cbded8] bg-[#f2f8f6] px-4 py-3 text-sm text-[#315d53]">
+    <div className="client-mock-notice flex gap-3 rounded-xl border border-[#cbded8] bg-[#f2f8f6] px-4 py-3 text-sm text-[#315d53]">
       <Info className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
       <p className="leading-5">
         <strong className="font-semibold">演示环境</strong>
@@ -1177,7 +1177,7 @@ function TaskMarket({
             return (
               <article
                 key={task.id}
-                className="group flex min-h-[286px] flex-col rounded-2xl border border-[#dbe5e2] bg-white p-5 shadow-[0_1px_2px_rgba(16,54,45,.04)] transition duration-200 hover:-translate-y-0.5 hover:border-[#aac1bb] hover:shadow-[0_10px_28px_rgba(31,72,62,.08)]"
+                className="client-task-card group flex min-h-[286px] flex-col rounded-2xl border border-[#dbe5e2] bg-white p-5 shadow-[0_1px_2px_rgba(16,54,45,.04)] transition duration-200 hover:-translate-y-0.5 hover:border-[#aac1bb] hover:shadow-[0_10px_28px_rgba(31,72,62,.08)]"
               >
                 <div className="flex items-start justify-between gap-3">
                   <div className="flex flex-wrap gap-2">
@@ -5158,12 +5158,12 @@ export function ClientPortal({
   const activeNav = NAV_ITEMS.find((item) => item.id === view) ?? NAV_ITEMS[0];
 
   return (
-    <div className="min-h-screen bg-[#f4f7f6] text-[#17352e]">
+    <div className="client-portal-c min-h-screen bg-[#f4f7f6] text-[#17352e]">
       <div className="mx-auto flex min-h-screen max-w-[1800px]">
-        <aside className="hidden w-[258px] shrink-0 border-r border-[#dbe4e1] bg-[#fbfcfc] lg:flex lg:flex-col">
+        <aside className="client-sidebar hidden w-[258px] shrink-0 border-r border-[#dbe4e1] bg-[#fbfcfc] lg:flex lg:flex-col">
           <div className="border-b border-[#e1e8e6] px-5 py-6">
             <div className="flex items-center gap-3">
-              <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#174f43] text-white">
+              <span className="client-brand-mark flex h-10 w-10 items-center justify-center rounded-xl bg-[#174f43] text-white">
                 <Globe2 className="h-5 w-5" aria-hidden />
               </span>
               <div>
@@ -5180,9 +5180,9 @@ export function ClientPortal({
                 type="button"
                 aria-current={view === id ? "page" : undefined}
                 onClick={() => setView(id)}
-                className={`flex min-h-14 w-full items-center gap-3 rounded-xl px-3 text-left transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2b7667] ${
+                className={`client-nav-item flex min-h-14 w-full items-center gap-3 rounded-xl px-3 text-left transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2b7667] ${
                   view === id
-                    ? "bg-[#e8f1ee] text-[#174d40]"
+                    ? "is-active bg-[#e8f1ee] text-[#174d40]"
                     : "text-[#5f746e] hover:bg-[#f0f4f3] hover:text-[#294d44]"
                 }`}
               >
@@ -5198,7 +5198,7 @@ export function ClientPortal({
           </nav>
 
           <div className="border-t border-[#e1e8e6] p-4">
-            <div className="rounded-xl border border-[#dce5e2] bg-white p-3">
+            <div className="client-user-card rounded-xl border border-[#dce5e2] bg-white p-3">
               <div className="flex items-center gap-3">
                 <span className="flex h-9 w-9 items-center justify-center rounded-full bg-[#dcebe6] text-sm font-bold text-[#245a4c]">
                   {currentUser.name.slice(0, 1)}
@@ -5218,7 +5218,7 @@ export function ClientPortal({
         </aside>
 
         <div className="min-w-0 flex-1">
-          <header className="sticky top-0 z-30 flex min-h-16 items-center justify-between border-b border-[#dce5e2] bg-[#f8faf9]/95 px-4 backdrop-blur sm:px-6 lg:px-8">
+          <header className="client-topbar sticky top-0 z-30 flex min-h-16 items-center justify-between border-b border-[#dce5e2] bg-[#f8faf9]/95 px-4 backdrop-blur sm:px-6 lg:px-8">
             <div className="flex items-center gap-3">
               <button
                 type="button"
@@ -5264,7 +5264,7 @@ export function ClientPortal({
             {mobileNavOpen ? (
               <nav
                 aria-label="移动端客户端导航"
-                className="absolute left-3 right-3 top-[58px] max-h-[70vh] overflow-y-auto rounded-2xl border border-[#d8e2df] bg-white p-2 shadow-[0_18px_45px_rgba(16,49,41,.18)] lg:hidden"
+                className="client-mobile-nav absolute left-3 right-3 top-[58px] max-h-[70vh] overflow-y-auto rounded-2xl border border-[#d8e2df] bg-white p-2 shadow-[0_18px_45px_rgba(16,49,41,.18)] lg:hidden"
               >
                 <div className="mb-2 flex items-center justify-between rounded-xl bg-[#f2f6f5] px-3 py-2">
                   <span className="text-xs font-bold text-[#36574f]">{currentUser.name}</span>
@@ -5296,7 +5296,7 @@ export function ClientPortal({
             ) : null}
           </header>
 
-          <main className="mx-auto w-full max-w-[1480px] px-4 py-6 sm:px-6 sm:py-8 lg:px-8 lg:py-9">
+          <main className="client-main mx-auto w-full max-w-[1480px] px-4 py-6 sm:px-6 sm:py-8 lg:px-8 lg:py-9">
             {content}
           </main>
         </div>

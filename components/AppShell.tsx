@@ -215,7 +215,7 @@ export function AppShell() {
   };
 
   return (
-    <div className="product-shell">
+    <div className={`product-shell surface-${surface}`}>
       <a className="skip-link" href="#main-content">
         跳到主要内容
       </a>
