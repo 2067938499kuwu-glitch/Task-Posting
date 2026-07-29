@@ -13,7 +13,7 @@ import {
   ShieldCheck,
   X,
 } from "lucide-react";
-import { useMemo, useRef, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 import {
   AdminPortal,
   type AdminAuditEvent,
@@ -42,6 +42,7 @@ export type MockFlags = {
   inviteOutcome: "success" | "claimed";
   scriptAccess: "active" | "expired" | "frozen";
   uploadResult: "success" | "failed" | "duplicate";
+  onboardingReview: "pending" | "supplement" | "approved" | "rejected";
   kycResult: "passed" | "pending" | "restricted";
   walletRisk: "low" | "high";
   chainResult: "success" | "timeout" | "failed" | "unknown";
@@ -104,6 +105,7 @@ const defaultFlags: MockFlags = {
   inviteOutcome: "success",
   scriptAccess: "active",
   uploadResult: "success",
+  onboardingReview: "approved",
   kycResult: "passed",
   walletRisk: "low",
   chainResult: "success",
@@ -152,34 +154,37 @@ export function AppShell() {
     permissionDenied: mockFlags.permissionDenied,
   };
 
-  const notify = (
-    title: string,
-    detail?: string,
-    tone: "success" | "warn" = "success",
-    recordSessionAudit = true,
-  ) => {
-    const id = ++nextToastId.current;
-    setToasts((items) => [...items.slice(-2), { id, title, detail, tone }]);
-    setAuditCount((count) => count + 1);
-    if (recordSessionAudit) {
-      setSessionAudits((events) => [
-        {
-          id: `AUD-SESSION-${String(id).padStart(4, "0")}`,
-          at: new Date(Date.UTC(2026, 6, 28, 12, 0, id % 60)).toISOString(),
-          operator: `DEMO-${currentRole.label}`,
-          role: toAdminRole(role),
-          action: title,
-          target: surface === "client" ? "CLIENT-SESSION" : "ADMIN-SESSION",
-          result: tone === "warn" ? "拒绝" : "成功",
-          detail,
-        },
-        ...events,
-      ]);
-    }
-    window.setTimeout(() => {
-      setToasts((items) => items.filter((item) => item.id !== id));
-    }, 3600);
-  };
+  const notify = useCallback(
+    (
+      title: string,
+      detail?: string,
+      tone: "success" | "warn" = "success",
+      recordSessionAudit = true,
+    ) => {
+      const id = ++nextToastId.current;
+      setToasts((items) => [...items.slice(-2), { id, title, detail, tone }]);
+      setAuditCount((count) => count + 1);
+      if (recordSessionAudit) {
+        setSessionAudits((events) => [
+          {
+            id: `AUD-SESSION-${String(id).padStart(4, "0")}`,
+            at: new Date(Date.UTC(2026, 6, 28, 12, 0, id % 60)).toISOString(),
+            operator: `DEMO-${currentRole.label}`,
+            role: toAdminRole(role),
+            action: title,
+            target: surface === "client" ? "CLIENT-SESSION" : "ADMIN-SESSION",
+            result: tone === "warn" ? "拒绝" : "成功",
+            detail,
+          },
+          ...events,
+        ]);
+      }
+      window.setTimeout(() => {
+        setToasts((items) => items.filter((item) => item.id !== id));
+      }, 3600);
+    },
+    [currentRole.label, role, surface],
+  );
 
   const changeRole = (nextRole: DemoRole) => {
     setRole(nextRole);
@@ -189,6 +194,7 @@ export function AppShell() {
         currentCreatorId: "creator-demo-all",
         scriptAccess: "active",
         uploadResult: "success",
+        onboardingReview: "approved",
         kycResult: "passed",
         walletRisk: "low",
         inviteOutcome: "success",
@@ -460,6 +466,19 @@ export function AppShell() {
               ["duplicate", "重复提交"],
             ]}
             onChange={(value) => setFlag("uploadResult", value as MockFlags["uploadResult"])}
+          />
+          <MockSegment
+            label="新人入驻审核"
+            value={mockFlags.onboardingReview}
+            options={[
+              ["pending", "待审核"],
+              ["supplement", "补充材料"],
+              ["approved", "已通过"],
+              ["rejected", "已拒绝"],
+            ]}
+            onChange={(value) =>
+              setFlag("onboardingReview", value as MockFlags["onboardingReview"])
+            }
           />
           <MockSegment
             label="身份验证"

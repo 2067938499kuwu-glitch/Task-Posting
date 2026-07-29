@@ -1,19 +1,20 @@
 "use client";
 
 import {
-  applications as sharedApplications,
   auditLogs as sharedAuditEvents,
   bills as sharedBills,
+  creationProjects as sharedCreationProjects,
   creators as sharedCreators,
-  invitations as sharedInvitations,
+  onboardingApplications as sharedOnboardingApplications,
+  productionSubmissionVersions as sharedProductionSubmissions,
+  productionUnitBills as sharedProductionBills,
+  productionUnitReviews as sharedProductionReviews,
+  productionUnits as sharedProductionUnits,
   riskEvents as sharedRiskEvents,
-  submissionVersions as sharedSubmissions,
-  tasks as sharedTasks,
   wallets as sharedWallets,
   withdrawals as sharedWithdrawals,
 } from "@/lib/mock-data";
 import {
-  Activity,
   AlertTriangle,
   ArrowRight,
   Ban,
@@ -21,19 +22,15 @@ import {
   BookOpenCheck,
   Check,
   CheckCircle2,
-  ChevronLeft,
-  ChevronRight,
   CircleDollarSign,
   ClipboardCheck,
   Clock3,
-  Copy,
   CreditCard,
   Download,
   Eye,
   Archive,
   FileCheck2,
   FileClock,
-  FileText,
   Filter,
   Flag,
   Gauge,
@@ -47,7 +44,6 @@ import {
   Plus,
   RefreshCcw,
   Search,
-  Send,
   ShieldAlert,
   ShieldCheck,
   SlidersHorizontal,
@@ -108,12 +104,11 @@ type PageId =
   | "risk"
   | "permissions";
 
-type TaskManagementTab = "tasks" | "assignment" | "review";
-
 type Permission =
   | "task.write"
   | "candidate.assign"
   | "review.decide"
+  | "onboarding.review"
   | "rating.request"
   | "settlement.pay"
   | "risk.manage"
@@ -155,22 +150,6 @@ interface CreatorRow {
   restrictionReason?: string;
 }
 
-interface ApplicationRow {
-  id: string;
-  taskId: string;
-  creatorId: string;
-  status: string;
-  statement: string;
-  appliedAt: string;
-}
-
-interface CandidateRow extends CreatorRow {
-  applicationId: string;
-  taskId: string;
-  statement: string;
-  appliedAt: string;
-}
-
 interface WithdrawalRow {
   id: string;
   creatorId: string;
@@ -205,6 +184,61 @@ interface TaskForm {
   rightsVersion: string;
   ndaVersion: string;
   assignmentMode: string;
+  batches: TaskBatchDraft[];
+}
+
+interface TaskBatchDraft {
+  id: string;
+  label: string;
+  episodeRange: string;
+  script: string;
+  normalPrice: string;
+  maxRevisions: string;
+  overdueAmount: string;
+  rejectedAmount: string;
+  deadline: string;
+}
+
+interface ProductionUnit {
+  id: string;
+  label: string;
+  episodeRange: string;
+  script?: string;
+  status: string;
+  scriptStatus: "已录入" | "已预录" | "待补充" | "待放行" | "已封存";
+  normalPrice: number;
+  rejectedPrice: number;
+  delayedPrice: number;
+  deadline: string;
+  assigneeId?: string;
+  reviewStatus: "待审核" | "审核中" | "返修中" | "已通过" | "已拒绝";
+  decision?: "原作者续作" | "转给其他人" | "终止项目";
+  accessStatus: "未开放" | "有效" | "已收回";
+  versions: Array<{
+    version: string;
+    fileName: string;
+    submittedAt: string;
+    hash: string;
+    scan: string;
+  }>;
+}
+
+interface OnboardingWork {
+  id: string;
+  title: string;
+  description: string;
+  fileName: string;
+  size: string;
+  hash: string;
+}
+
+interface OnboardingApplication {
+  id: string;
+  applicantName: string;
+  region: string;
+  submittedAt: string;
+  status: "待审核" | "补充材料" | "已通过" | "已拒绝";
+  works: OnboardingWork[];
 }
 
 const navigation: Array<{
@@ -231,9 +265,9 @@ const navigation: Array<{
   {
     id: "users",
     label: "用户与星级",
-    description: "履约档案与审批",
+    description: "入驻审核、履约档案与审批",
     icon: Users,
-    roles: ["risk", "super_admin"],
+    roles: ["content_reviewer", "risk", "super_admin"],
   },
   {
     id: "settlement",
@@ -271,20 +305,13 @@ const capabilityRoles: Record<Permission, AdminRole[]> = {
   "task.write": ["operations", "super_admin"],
   "candidate.assign": ["operations", "super_admin"],
   "review.decide": ["content_reviewer", "super_admin"],
+  "onboarding.review": ["content_reviewer", "super_admin"],
   "rating.request": ["super_admin"],
   "settlement.pay": ["finance", "super_admin"],
   "risk.manage": ["risk", "super_admin"],
   "permission.manage": ["super_admin"],
   "audit.export": ["super_admin"],
 };
-
-const cancellableTaskStatuses = new Set([
-  "草稿",
-  "待发布审核",
-  "邀请中",
-  "申请中",
-  "待选人",
-]);
 
 const buttonBase =
   "inline-flex min-h-11 items-center justify-center gap-2 rounded-xl px-4 text-sm font-semibold outline-none transition duration-150 focus-visible:ring-2 focus-visible:ring-[#16765b] focus-visible:ring-offset-2 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-45";
@@ -396,22 +423,222 @@ const fallbackWithdrawals: WithdrawalRow[] = [
   },
 ];
 
-const initialTaskForm: TaskForm = {
+const createInitialBatches = (): TaskBatchDraft[] => {
+  const deadlines = [
+    "2026-08-12T18:00",
+    "2026-08-16T18:00",
+    "2026-08-20T18:00",
+    "2026-08-24T18:00",
+    "2026-08-28T18:00",
+    "2026-09-01T18:00",
+  ];
+  return ["一卡", "二卡", "三卡", "四卡", "五卡", "六卡"].map((label, index) => ({
+    id: `batch-${index + 1}`,
+    label,
+    episodeRange: `第 ${index * 10 + 1}–${(index + 1) * 10} 集`,
+    script: "",
+    normalPrice: String(680 + index * 30),
+    maxRevisions: "2",
+    overdueAmount: String(540 + index * 20),
+    rejectedAmount: String(200 + index * 10),
+    deadline: deadlines[index],
+  }));
+};
+
+const createInitialTaskForm = (): TaskForm => ({
   title: "",
   summary: "",
-  taskType: "视频设计",
-  contentType: "原创题材",
+  taskType: "短剧剧本",
+  contentType: "原创剧本",
   fullBrief: "",
   reward: "680",
   applicationDeadline: "2026-08-04T18:00",
-  deliveryAt: "2026-08-12T18:00",
+  deliveryAt: "2026-09-01T18:00",
   maxRevisions: "2",
   minStars: "3",
   format: ZIP_DELIVERY_FORMAT,
   rightsVersion: "权利转让条款 v2.3",
   ndaVersion: "保密协议 v3.1",
   assignmentMode: "公开申请后运营选人",
-};
+  batches: createInitialBatches(),
+});
+
+const fallbackOnboardingApplications: OnboardingApplication[] = [
+  {
+    id: "ONB-2026-071",
+    applicantName: "许嘉言",
+    region: "加拿大 · 温哥华",
+    submittedAt: "2026-07-28T09:20:00.000Z",
+    status: "待审核",
+    works: [
+      {
+        id: "WORK-071-1",
+        title: "《归途》短片视觉包装",
+        description: "负责片头、字幕系统与主视觉延展；已取得作品展示授权。",
+        fileName: "xjy-portfolio-return.zip",
+        size: "82.4 MB",
+        hash: "91ae…6c03",
+      },
+      {
+        id: "WORK-071-2",
+        title: "城市文化节动态海报",
+        description: "独立完成动态设计与多语种版式规范。",
+        fileName: "xjy-city-festival.zip",
+        size: "46.8 MB",
+        hash: "4d1c…bb82",
+      },
+    ],
+  },
+  {
+    id: "ONB-2026-068",
+    applicantName: "宋清越",
+    region: "澳大利亚 · 悉尼",
+    submittedAt: "2026-07-27T04:10:00.000Z",
+    status: "补充材料",
+    works: [
+      {
+        id: "WORK-068-1",
+        title: "茶文化纪录片片头",
+        description: "提交了成片与制作说明，待补充素材授权声明。",
+        fileName: "sqy-tea-documentary.zip",
+        size: "109.2 MB",
+        hash: "2f84…10e9",
+      },
+    ],
+  },
+  {
+    id: "ONB-2026-063",
+    applicantName: "顾言川",
+    region: "法国 · 巴黎",
+    submittedAt: "2026-07-25T12:40:00.000Z",
+    status: "待审核",
+    works: [
+      {
+        id: "WORK-063-1",
+        title: "品牌系列短片",
+        description: "负责三支竖屏短片的视效统筹。",
+        fileName: "gyc-brand-series.zip",
+        size: "96.1 MB",
+        hash: "8b22…e764",
+      },
+      {
+        id: "WORK-063-2",
+        title: "艺术展预告",
+        description: "负责分镜与动态视觉。",
+        fileName: "gyc-art-preview.zip",
+        size: "58.7 MB",
+        hash: "d61a…0c49",
+      },
+      {
+        id: "WORK-063-3",
+        title: "双语播客视觉系统",
+        description: "负责主视觉和八期封面模板。",
+        fileName: "gyc-podcast-system.zip",
+        size: "34.5 MB",
+        hash: "ab17…4e20",
+      },
+    ],
+  },
+];
+
+function roundPrice(value: number) {
+  return Math.max(10, Math.round(value / 10) * 10);
+}
+
+function createProductionPlan(task: TaskRow, index: number): ProductionUnit[] {
+  const batchPrice = task.reward || 880;
+  const firstBatchReview: ProductionUnit["reviewStatus"] =
+    task.status === "审核中" || task.status === "已提交"
+      ? "审核中"
+      : task.status === "返修中"
+        ? "返修中"
+        : task.status === "已完成" || task.status === "已通过"
+          ? "已通过"
+          : "待审核";
+  const firstBatchStatus =
+    task.status === "已完成" ? "已结算" : task.status === "已通过" ? "待生效" : task.status;
+
+  return [
+    {
+      id: "trial",
+      label: "试稿",
+      episodeRange: "范围可配置：1 集或指定片段",
+      status: "已通过",
+      scriptStatus: "已录入",
+      normalPrice: roundPrice(batchPrice * 0.2),
+      rejectedPrice: roundPrice(batchPrice * 0.06),
+      delayedPrice: roundPrice(batchPrice * 0.14),
+      deadline: "2026-07-24T10:00:00.000Z",
+      assigneeId: task.assignedTo,
+      reviewStatus: "已通过",
+      decision: "原作者续作",
+      accessStatus: "有效",
+      versions: [
+        {
+          version: "V2",
+          fileName: "trial-v2.zip",
+          submittedAt: "2026-07-23T08:42:00.000Z",
+          hash: "2f0a…90c1",
+          scan: "Mock 扫描通过",
+        },
+        {
+          version: "V1",
+          fileName: "trial-v1.zip",
+          submittedAt: "2026-07-22T04:18:00.000Z",
+          hash: "af17…6bd2",
+          scan: "历史版本 · 只读",
+        },
+      ],
+    },
+    {
+      id: "batch-1",
+      label: "一卡",
+      episodeRange: "第 1–10 集",
+      status: firstBatchStatus,
+      scriptStatus: "已录入",
+      normalPrice: batchPrice,
+      rejectedPrice: roundPrice(batchPrice * 0.3),
+      delayedPrice: roundPrice(batchPrice * 0.82),
+      deadline: task.deliveryAt || "2026-08-06T10:00:00.000Z",
+      assigneeId: task.assignedTo,
+      reviewStatus: firstBatchReview,
+      accessStatus: task.assignedTo ? "有效" : "未开放",
+      versions:
+        firstBatchReview === "待审核"
+          ? []
+          : [
+              {
+                version: "V3",
+                fileName: "episodes-01-10-v3.zip",
+                submittedAt: "2026-07-28T06:32:00.000Z",
+                hash: "8ac4…91ef",
+                scan: "Mock 扫描与清单校验通过",
+              },
+              {
+                version: "V2",
+                fileName: "episodes-01-10-v2.zip",
+                submittedAt: "2026-07-27T01:18:00.000Z",
+                hash: "33b0…e12c",
+                scan: "历史版本 · 只读",
+              },
+            ],
+    },
+    {
+      id: "batch-2",
+      label: "二卡",
+      episodeRange: "第 11–20 集",
+      status: "待放行",
+      scriptStatus: index % 2 === 0 ? "已预录" : "待补充",
+      normalPrice: roundPrice(batchPrice * 1.08),
+      rejectedPrice: roundPrice(batchPrice * 0.32),
+      delayedPrice: roundPrice(batchPrice * 0.86),
+      deadline: "2026-08-18T10:00:00.000Z",
+      reviewStatus: "待审核",
+      accessStatus: "未开放",
+      versions: [],
+    },
+  ];
+}
 
 function cn(...values: Array<string | false | null | undefined>) {
   return values.filter(Boolean).join(" ");
@@ -467,6 +694,15 @@ function normalizeStatus(status: string) {
     appealing: "申诉中",
     appeal: "申诉中",
     completed: "已完成",
+    active: "创作中",
+    awaiting_continuation: "待续作决定",
+    terminated: "已终止",
+    planned: "待放行",
+    ready_to_assign: "待分配",
+    rejected: "已拒绝",
+    delayed: "已延期",
+    pending_effective: "待生效",
+    withdrawable: "可提现",
     review: "提现审核中",
     pending: "提现审核中",
     risk_frozen: "风险冻结",
@@ -503,16 +739,6 @@ function normalizeKycStatus(status: string) {
     manual_review: "人工复核",
   };
   return dictionary[status] ?? status;
-}
-
-function normalizeTaskType(value: string) {
-  const types: Record<string, string> = {
-    short_video: "视频设计",
-    key_visual: "主视觉",
-    storyboard: "分镜设计",
-    brand_identity: "品牌视觉",
-  };
-  return types[value] ?? value;
 }
 
 function normalizePercent(value: number) {
@@ -784,44 +1010,71 @@ export function AdminPortal({
   const [liveAudits, setLiveAudits] = useState<AdminAuditEvent[]>([]);
   const nextAuditId = useRef(externalAudits.length + 1);
 
-  const sourceTasks = sharedTasks as unknown as ReadonlyArray<Record<string, unknown>>;
+  const sourceTasks = sharedCreationProjects as unknown as ReadonlyArray<Record<string, unknown>>;
+  const sourceProductionUnits =
+    sharedProductionUnits as unknown as ReadonlyArray<Record<string, unknown>>;
+  const sourceProductionSubmissions =
+    sharedProductionSubmissions as unknown as ReadonlyArray<Record<string, unknown>>;
+  const sourceProductionReviews =
+    sharedProductionReviews as unknown as ReadonlyArray<Record<string, unknown>>;
+  const sourceProductionBills =
+    sharedProductionBills as unknown as ReadonlyArray<Record<string, unknown>>;
+  const sourceOnboardingApplications =
+    sharedOnboardingApplications as unknown as ReadonlyArray<Record<string, unknown>>;
   const sourceBills = sharedBills as unknown as ReadonlyArray<Record<string, unknown>>;
   const sourceCreators = sharedCreators as unknown as ReadonlyArray<Record<string, unknown>>;
-  const sourceApplications = sharedApplications as unknown as ReadonlyArray<Record<string, unknown>>;
   const sourceWithdrawals = sharedWithdrawals as unknown as ReadonlyArray<Record<string, unknown>>;
   const sourceWallets = sharedWallets as unknown as ReadonlyArray<Record<string, unknown>>;
   const sourceRiskEvents = sharedRiskEvents as unknown as ReadonlyArray<Record<string, unknown>>;
-  const sourceSubmissions = sharedSubmissions as unknown as ReadonlyArray<Record<string, unknown>>;
-  const sourceInvitations = sharedInvitations as unknown as ReadonlyArray<Record<string, unknown>>;
   const sourceAudits = sharedAuditEvents as unknown as ReadonlyArray<Record<string, unknown>>;
 
   const normalizedTasks = useMemo<TaskRow[]>(() => {
     if (!sourceTasks.length) return fallbackTasks;
-    return sourceTasks.map((task, index) => ({
-      id: readString(task, "id", `TASK-${2400 + index}`),
-      title: readString(task, "title", "未命名任务"),
-      summary: readString(task, "summary", readString(task, "publicSummary", "暂无公开摘要")),
-      fullBrief: readString(
-        task,
-        "fullBrief",
-        readString(task, "fullScript", "完整剧本由运营录入，仅向已领取且权限有效的创作者开放。"),
-      ),
-      type: normalizeTaskType(readString(task, "type", readString(task, "taskType", "视觉设计"))),
-      contentType:
-        readString(task, "contentType", readString(task, "category")) === "adaptation"
-          ? "剧本二创"
-          : "原创题材",
-      status: normalizeStatus(readString(task, "status", "草稿")),
-      reward: readNumber(task, "reward", readNumber(readRecord(task, "reward"), "amount", 0)),
-      deadline: readString(task, "deadline", readString(task, "applicationDeadline")),
-      deliveryAt: readString(task, "deliveryAt", readString(task, "deliveryDeadline")),
-      applicants: readNumber(task, "applicants", readNumber(task, "applicationCount", 0)),
-      minStars: readNumber(task, "minStars", readNumber(task, "minimumRating", 0)),
-      maxRevisions: readNumber(task, "maxRevisions", 2),
-      format: ZIP_DELIVERY_FORMAT,
-      assignedTo: readString(task, "assignedTo", readString(task, "assignedCreatorId")) || undefined,
-    }));
-  }, [sourceTasks]);
+    return sourceTasks.map((task, index) => {
+      const projectId = readString(task, "id", `PROJECT-${2400 + index}`);
+      const projectUnits = sourceProductionUnits.filter(
+        (unit) => readString(unit, "projectId") === projectId,
+      );
+      const currentUnitId = readString(task, "currentUnitId");
+      const currentUnit =
+        projectUnits.find((unit) => readString(unit, "id") === currentUnitId) ??
+        projectUnits[0];
+      const firstScript = currentUnit ? readRecord(currentUnit, "script") : {};
+      const deadlines = projectUnits
+        .map((unit) => readString(unit, "deliveryDeadline"))
+        .filter(Boolean)
+        .sort();
+      const totalReward = projectUnits.reduce((sum, unit) => {
+        const pricing = readRecord(unit, "pricing");
+        return sum + readNumber(readRecord(pricing, "normal"), "amount", 0);
+      }, 0);
+      return {
+        id: projectId,
+        title: readString(task, "title", "未命名剧本项目"),
+        summary: readString(task, "publicSummary", "暂无公开摘要"),
+        fullBrief: readString(
+          firstScript,
+          "fullScript",
+          "完整剧本由运营按试稿、十集批次录入，仅向当前执行者开放。",
+        ),
+        type: "剧本创作",
+        contentType: "原创剧本",
+        status: normalizeStatus(
+          currentUnit
+            ? readString(currentUnit, "status", readString(task, "status", "草稿"))
+            : readString(task, "status", "草稿"),
+        ),
+        reward: totalReward,
+        deadline: readString(task, "createdAt"),
+        deliveryAt: deadlines.at(-1) ?? readString(task, "updatedAt"),
+        applicants: 0,
+        minStars: 0,
+        maxRevisions: currentUnit ? readNumber(currentUnit, "maxRevisions", 2) : 2,
+        format: ZIP_DELIVERY_FORMAT,
+        assignedTo: currentUnit ? readString(currentUnit, "assignedCreatorId") || undefined : undefined,
+      };
+    });
+  }, [sourceProductionUnits, sourceTasks]);
 
   const normalizedCreators = useMemo<CreatorRow[]>(() => {
     if (!sourceCreators.length) return fallbackCreators;
@@ -849,19 +1102,6 @@ export function AdminPortal({
       };
     });
   }, [sourceCreators]);
-
-  const normalizedApplications = useMemo<ApplicationRow[]>(
-    () =>
-      sourceApplications.map((application, index) => ({
-        id: readString(application, "id", `APPLICATION-${index + 1}`),
-        taskId: readString(application, "taskId"),
-        creatorId: readString(application, "creatorId"),
-        status: readString(application, "status"),
-        statement: readString(application, "statement", "未填写申请说明"),
-        appliedAt: readString(application, "appliedAt"),
-      })),
-    [sourceApplications],
-  );
 
   const normalizedWithdrawals = useMemo<WithdrawalRow[]>(() => {
     if (!sourceWithdrawals.length) return fallbackWithdrawals;
@@ -900,25 +1140,200 @@ export function AdminPortal({
     });
   }, [sourceWallets, sourceWithdrawals]);
 
+  const centralizedProductionPlans = useMemo<Record<string, ProductionUnit[]>>(() => {
+    const plans: Record<string, ProductionUnit[]> = {};
+    sourceTasks.forEach((project, projectIndex) => {
+      const projectId = readString(project, "id");
+      const projectUnits = sourceProductionUnits
+        .filter((unit) => readString(unit, "projectId") === projectId)
+        .sort((left, right) => readNumber(left, "sequence") - readNumber(right, "sequence"));
+      const fallbackTask =
+        normalizedTasks.find((task) => task.id === projectId) ?? fallbackTasks[0];
+      plans[projectId] = projectUnits.length
+        ? projectUnits.map((unit) => {
+            const unitId = readString(unit, "id");
+            const pricing = readRecord(unit, "pricing");
+            const script = readRecord(unit, "script");
+            const episodeRange = readRecord(unit, "episodeRange");
+            const review = sourceProductionReviews.find(
+              (item) => readString(item, "unitId") === unitId,
+            );
+            const bill = sourceProductionBills.find(
+              (item) => readString(item, "unitId") === unitId,
+            );
+            const reviewDecision = review ? readString(review, "decision") : "";
+            const unitStatus = readString(unit, "status");
+            const reviewStatus: ProductionUnit["reviewStatus"] =
+              reviewDecision === "approved" || unitStatus === "approved"
+                ? "已通过"
+                : reviewDecision === "rejected"
+                  ? "已拒绝"
+                  : reviewDecision === "revision" || unitStatus === "revision"
+                    ? "返修中"
+                    : unitStatus === "under_review"
+                      ? "审核中"
+                      : "待审核";
+            const continuationDecision = readString(unit, "continuationDecision");
+            const decision: ProductionUnit["decision"] | undefined =
+              continuationDecision === "continue_same_creator"
+                ? "原作者续作"
+                : continuationDecision === "reassign"
+                  ? "转给其他人"
+                  : continuationDecision === "terminate_project"
+                    ? "终止项目"
+                    : undefined;
+            const submissions = sourceProductionSubmissions
+              .filter((submission) => readString(submission, "unitId") === unitId)
+              .sort((left, right) => readNumber(right, "version") - readNumber(left, "version"));
+            const fullScript = readString(script, "fullScript");
+            const releasedAt = readString(script, "releasedAt");
+            const uploadedAt = readString(script, "uploadedAt");
+            const assignedCreatorId = readString(unit, "assignedCreatorId") || undefined;
+
+            return {
+              id: unitId,
+              label: readString(unit, "label", "未命名批次"),
+              episodeRange:
+                readString(unit, "kind") === "trial"
+                  ? readString(unit, "trialScope", "范围由运营配置")
+                  : `第 ${readNumber(episodeRange, "start")}–${readNumber(episodeRange, "end")} 集`,
+              status: bill
+                ? normalizeStatus(readString(bill, "status", unitStatus))
+                : normalizeStatus(unitStatus),
+              scriptStatus: !fullScript
+                ? "待补充"
+                : releasedAt
+                  ? "已录入"
+                  : uploadedAt
+                    ? "已预录"
+                    : "待放行",
+              normalPrice: readNumber(readRecord(pricing, "normal"), "amount", 0),
+              rejectedPrice: readNumber(readRecord(pricing, "rejected"), "amount", 0),
+              delayedPrice: readNumber(readRecord(pricing, "delayed"), "amount", 0),
+              deadline: readString(unit, "deliveryDeadline"),
+              assigneeId: assignedCreatorId,
+              reviewStatus,
+              decision,
+              accessStatus: assignedCreatorId && releasedAt ? "有效" : "未开放",
+              versions: submissions.map((submission) => {
+                const file = readRecord(submission, "file");
+                return {
+                  version: `V${readNumber(submission, "version", 1)}`,
+                  fileName: readString(file, "name", "submission.zip"),
+                  submittedAt: readString(submission, "submittedAt"),
+                  hash: readString(file, "sha256", "mock").slice(0, 18),
+                  scan:
+                    readString(file, "scanResult") === "clean"
+                      ? "Mock 扫描与清单校验通过"
+                      : `Mock 扫描：${readString(file, "scanResult", "待处理")}`,
+                };
+              }),
+            };
+          })
+        : [createProductionPlan(fallbackTask, projectIndex)[0]];
+    });
+    return plans;
+  }, [
+    normalizedTasks,
+    sourceProductionBills,
+    sourceProductionReviews,
+    sourceProductionSubmissions,
+    sourceProductionUnits,
+    sourceTasks,
+  ]);
+
+  const normalizedOnboardingApplications = useMemo<OnboardingApplication[]>(() => {
+    if (!sourceOnboardingApplications.length) return fallbackOnboardingApplications;
+    return sourceOnboardingApplications.map((application, applicationIndex) => {
+      const creatorId = readString(application, "creatorId");
+      const creator = sourceCreators.find((item) => readString(item, "id") === creatorId);
+      const rawWorks = Array.isArray(application.works)
+        ? (application.works as Array<Record<string, unknown>>)
+        : [];
+      const statusMap: Record<string, OnboardingApplication["status"]> = {
+        pending_review: "待审核",
+        supplement_requested: "补充材料",
+        approved: "已通过",
+        rejected: "已拒绝",
+      };
+      return {
+        id: readString(application, "id", `ONB-${applicationIndex + 1}`),
+        applicantName: creator
+          ? readString(creator, "displayName", readString(creator, "name", creatorId))
+          : creatorId || `申请人 ${applicationIndex + 1}`,
+        region: creator
+          ? readString(creator, "countryName", readString(creator, "countryCode", "地区待核验"))
+          : "地区待核验",
+        submittedAt: readString(application, "submittedAt"),
+        status:
+          statusMap[readString(application, "status")] ??
+          (normalizeStatus(readString(application, "status")) as OnboardingApplication["status"]),
+        works: rawWorks.map((work, workIndex) => {
+          const file = readRecord(work, "file");
+          const sizeBytes = readNumber(file, "sizeBytes");
+          return {
+            id: readString(work, "id", `WORK-${applicationIndex + 1}-${workIndex + 1}`),
+            title: readString(work, "title", `历史作品 ${workIndex + 1}`),
+            description: readString(work, "description", "未填写作品说明"),
+            fileName: readString(file, "name", "portfolio.zip"),
+            size: sizeBytes ? `${(sizeBytes / 1024 / 1024).toFixed(1)} MB` : "—",
+            hash: readString(file, "sha256", "mock").slice(0, 18),
+          };
+        }),
+      };
+    });
+  }, [sourceCreators, sourceOnboardingApplications]);
+
   const [taskRows, setTaskRows] = useState<TaskRow[]>(normalizedTasks);
-  const [taskManagementTab, setTaskManagementTab] = useState<TaskManagementTab>("tasks");
+  const initialWorkflowTask =
+    normalizedTasks.find((task) => ["审核中", "已提交", "创作中", "返修中"].includes(task.status)) ??
+    normalizedTasks[0];
+  const [selectedWorkflowTaskId, setSelectedWorkflowTaskId] = useState(
+    initialWorkflowTask?.id ?? "",
+  );
+  const [selectedProductionUnitId, setSelectedProductionUnitId] = useState(() => {
+    const initialProject = sourceTasks.find(
+      (task) => readString(task, "id") === initialWorkflowTask?.id,
+    );
+    return (
+      (initialProject ? readString(initialProject, "currentUnitId") : "") ||
+      centralizedProductionPlans[initialWorkflowTask?.id ?? ""]?.[0]?.id ||
+      "batch-1"
+    );
+  });
+  const [productionPlans, setProductionPlans] = useState<Record<string, ProductionUnit[]>>(
+    centralizedProductionPlans,
+  );
+  const [scriptEntryModes, setScriptEntryModes] = useState<
+    Record<string, "preload_all" | "progressive">
+  >(() =>
+    Object.fromEntries(
+      sourceTasks.map((task) => [
+        readString(task, "id"),
+        readString(task, "scriptProvisionMode") === "preloaded"
+          ? "preload_all"
+          : "progressive",
+      ]),
+    ),
+  );
+  const [assignmentModes, setAssignmentModes] = useState<
+    Record<string, "continue" | "direct" | "pool">
+  >({});
+  const [selectedReplacementId, setSelectedReplacementId] = useState(
+    normalizedCreators[0]?.id ?? "",
+  );
+  const [activeReviewTarget, setActiveReviewTarget] = useState<{
+    taskId: string;
+    unitId: string;
+  } | null>(null);
   const [taskQuery, setTaskQuery] = useState("");
   const [taskStatusFilter, setTaskStatusFilter] = useState("全部状态");
-  const [taskPage, setTaskPage] = useState(1);
+  const [taskPageMode, setTaskPageMode] = useState<"list" | "operations">("list");
   const [taskDialog, setTaskDialog] = useState<"form" | "preview" | null>(null);
-  const [taskForm, setTaskForm] = useState<TaskForm>(initialTaskForm);
+  const [taskForm, setTaskForm] = useState<TaskForm>(createInitialTaskForm);
   const [editingTaskId, setEditingTaskId] = useState<string | null>(null);
-  const [cancelTaskId, setCancelTaskId] = useState<string | null>(null);
-  const [cancelReason, setCancelReason] = useState("");
   const [taskFormError, setTaskFormError] = useState("");
   const [taskPublishAcknowledged, setTaskPublishAcknowledged] = useState(false);
-
-  const [candidateTab, setCandidateTab] = useState<"applicants" | "invites">("applicants");
-  const [inviteSelection, setInviteSelection] = useState<string[]>([]);
-  const [inviteSent, setInviteSent] = useState(false);
-  const [inviteWinner, setInviteWinner] = useState<string | null>(null);
-  const [candidateConfirm, setCandidateConfirm] = useState<CandidateRow | null>(null);
-  const [selectedAssignee, setSelectedAssignee] = useState<string | null>(null);
 
   const [reviewAction, setReviewAction] = useState<ReviewForm["action"] | null>(null);
   const [reviewForm, setReviewForm] = useState<ReviewForm>({
@@ -941,6 +1356,13 @@ export function AdminPortal({
     after: number;
     reason: string;
   } | null>(null);
+  const [selectedOnboardingId, setSelectedOnboardingId] = useState(
+    normalizedOnboardingApplications[0]?.id ?? "",
+  );
+  const [onboardingStatuses, setOnboardingStatuses] = useState<
+    Record<string, OnboardingApplication["status"]>
+  >({});
+  const [onboardingReviewNote, setOnboardingReviewNote] = useState("");
 
   const [paymentRequest, setPaymentRequest] = useState<WithdrawalRow | null>(null);
   const [paymentAcknowledged, setPaymentAcknowledged] = useState(false);
@@ -1015,30 +1437,23 @@ export function AdminPortal({
     callback();
   };
 
+  const updateProductionUnit = (
+    taskId: string,
+    unitId: string,
+    patch: Partial<ProductionUnit>,
+  ) => {
+    setProductionPlans((current) => ({
+      ...current,
+      [taskId]: (current[taskId] ?? []).map((unit) =>
+        unit.id === unitId ? { ...unit, ...patch } : unit,
+      ),
+    }));
+  };
+
   const pageMeta = navigation.find((item) => item.id === activePage) ?? navigation[0];
   const pageAllowed = pageMeta.roles.includes(role);
   const selectedCreator =
     normalizedCreators.find((creator) => creator.id === selectedCreatorId) ?? normalizedCreators[0];
-
-  const candidateEligibilityReasons = (creator: CreatorRow, task: TaskRow) => {
-    const reasons: string[] = [];
-    if (task.status !== "待选人") reasons.push(`任务状态为${task.status}`);
-    if (task.assignedTo) reasons.push("任务已有执行者");
-    if (/冻结|注销/.test(creator.accountStatus)) reasons.push(`账号${creator.accountStatus}`);
-    if (/限制接单|未验证/.test(creator.accountStatus)) reasons.push(`账号${creator.accountStatus}`);
-    if (creator.kycStatus !== "已通过") reasons.push(`KYC ${creator.kycStatus}`);
-    if (!creator.regionEligible || mockFlags.region === "restricted") reasons.push("所在地区受限");
-    if (creator.stars < task.minStars) {
-      reasons.push(`星级不足（需 ${task.minStars} 星）`);
-    }
-    if (/冻结接单|冻结账号/.test(riskRestrictions[creator.id] ?? "")) {
-      reasons.push(`当前风控处置：${riskRestrictions[creator.id]}`);
-    }
-    if (mockFlags.kycResult && mockFlags.kycResult !== "passed") {
-      reasons.push(mockFlags.kycResult === "review" ? "Mock KYC 人工复核" : "Mock KYC 未通过");
-    }
-    return [...new Set(reasons)];
-  };
 
   const showPage = () => {
     if (!pageAllowed) {
@@ -1182,7 +1597,12 @@ export function AdminPortal({
                 className={buttonStyles.quiet}
                 onClick={() => {
                   setActivePage("tasks");
-                  setTaskManagementTab("tasks");
+                  if (activeTasks[0]) {
+                    setSelectedWorkflowTaskId(activeTasks[0].id);
+                    setSelectedProductionUnitId(
+                      productionPlans[activeTasks[0].id]?.[0]?.id ?? "batch-1",
+                    );
+                  }
                 }}
               >
                 进入任务管理
@@ -1209,8 +1629,9 @@ export function AdminPortal({
                           className="text-left font-semibold text-[#1d2e27] outline-none hover:text-[#14634d] focus-visible:underline"
                           onClick={() => {
                             setActivePage("tasks");
-                            setTaskManagementTab(
-                              reviewStatuses.has(task.status) ? "review" : "assignment",
+                            setSelectedWorkflowTaskId(task.id);
+                            setSelectedProductionUnitId(
+                              productionPlans[task.id]?.[0]?.id ?? "batch-1",
                             );
                           }}
                         >
@@ -1334,88 +1755,7 @@ export function AdminPortal({
   }
 
   function renderTaskManagement() {
-    const tabs: Array<{
-      id: TaskManagementTab;
-      label: string;
-      description: string;
-      icon: LucideIcon;
-    }> = [
-      { id: "tasks", label: "任务列表与创建", description: "建档、预览和发布", icon: ListChecks },
-      { id: "assignment", label: "分配与选人", description: "任务池申请或定向邀请", icon: UserCheck },
-      { id: "review", label: "内容审核", description: "版本、评分和审核结论", icon: ClipboardCheck },
-    ];
-
-    return (
-      <div className="space-y-6">
-        <SectionHeader
-          eyebrow="Task lifecycle"
-          title="任务管理"
-          description="在同一工作区完成任务创建、分配方式选择、申请者选定和内容审核；具体操作仍按角色权限隔离。"
-          action={
-            <Badge tone="neutral">
-              <LockKeyhole className="h-3.5 w-3.5" />
-              当前角色：{roleLabels[role]}
-            </Badge>
-          }
-        />
-
-        <div
-          className="grid gap-2 rounded-2xl border border-[#dfe5e2] bg-[#f7f9f8] p-2 md:grid-cols-3"
-          role="tablist"
-          aria-label="任务管理流程"
-        >
-          {tabs.map((tab) => {
-            const Icon = tab.icon;
-            const selected = taskManagementTab === tab.id;
-            return (
-              <button
-                key={tab.id}
-                id={`task-management-tab-${tab.id}`}
-                type="button"
-                role="tab"
-                aria-selected={selected}
-                aria-controls={`task-management-panel-${tab.id}`}
-                tabIndex={selected ? 0 : -1}
-                onClick={() => setTaskManagementTab(tab.id)}
-                className={cn(
-                  "flex min-h-16 items-center gap-3 rounded-xl px-4 text-left outline-none transition focus-visible:ring-2 focus-visible:ring-[#16765b] focus-visible:ring-offset-2",
-                  selected
-                    ? "border border-[#cbd8d2] bg-white text-[#174f3f] shadow-sm"
-                    : "text-[#637069] hover:bg-white/70 hover:text-[#2b3c34]",
-                )}
-              >
-                <span
-                  className={cn(
-                    "flex h-9 w-9 shrink-0 items-center justify-center rounded-lg",
-                    selected ? "bg-[#e7f3ee] text-[#17634d]" : "bg-[#e9eeeb] text-[#66756e]",
-                  )}
-                >
-                  <Icon className="h-[18px] w-[18px]" aria-hidden="true" />
-                </span>
-                <span>
-                  <span className="block text-sm font-bold">{tab.label}</span>
-                  <span className="mt-0.5 block text-xs text-[#7a8781]">{tab.description}</span>
-                </span>
-              </button>
-            );
-          })}
-        </div>
-
-        <div
-          id={`task-management-panel-${taskManagementTab}`}
-          role="tabpanel"
-          aria-labelledby={`task-management-tab-${taskManagementTab}`}
-        >
-          {taskManagementTab === "tasks" && renderTaskList()}
-          {taskManagementTab === "assignment" && renderCandidates(true)}
-          {taskManagementTab === "review" && renderReview(true)}
-        </div>
-      </div>
-    );
-  }
-
-  function renderTaskList() {
-    const filtered = taskRows.filter((task) => {
+    const filteredTasks = taskRows.filter((task) => {
       const matchesQuery =
         !taskQuery ||
         task.title.toLowerCase().includes(taskQuery.toLowerCase()) ||
@@ -1423,662 +1763,194 @@ export function AdminPortal({
       const matchesStatus = taskStatusFilter === "全部状态" || task.status === taskStatusFilter;
       return matchesQuery && matchesStatus;
     });
-    const pageRows = filtered.slice((taskPage - 1) * 5, taskPage * 5);
-    const pages = Math.max(1, Math.ceil(filtered.length / 5));
+    const selectedTask =
+      taskRows.find((task) => task.id === selectedWorkflowTaskId) ?? taskRows[0];
+    if (!selectedTask) return null;
+
+    const selectedTaskIndex = Math.max(
+      0,
+      taskRows.findIndex((task) => task.id === selectedTask.id),
+    );
+    const plan =
+      productionPlans[selectedTask.id] ?? createProductionPlan(selectedTask, selectedTaskIndex);
+    const selectedUnit =
+      plan.find((unit) => unit.id === selectedProductionUnitId) ?? plan[0];
+    if (!selectedUnit) return null;
+
+    const unitKey = `${selectedTask.id}:${selectedUnit.id}`;
+    const assignmentMode = assignmentModes[unitKey] ?? "continue";
+    const selectedUnitIndex = plan.findIndex((unit) => unit.id === selectedUnit.id);
+    const nextUnit = plan[selectedUnitIndex + 1];
+    const assignee = normalizedCreators.find(
+      (creator) => creator.id === selectedUnit.assigneeId,
+    );
+    const selectedReplacement = normalizedCreators.find(
+      (creator) => creator.id === selectedReplacementId,
+    );
+    const reviewCanBeSubmitted = !["已通过", "已拒绝"].includes(selectedUnit.reviewStatus);
+    const operationsCanDecide = ["已通过", "已拒绝"].includes(selectedUnit.reviewStatus);
+    const batchLabels = ["一卡", "二卡", "三卡", "四卡", "五卡", "六卡"];
+
+    const selectTask = (task: TaskRow) => {
+      setSelectedWorkflowTaskId(task.id);
+      setTaskPageMode("operations");
+      const projectRecord = sourceTasks.find(
+        (item) => readString(item, "id") === task.id,
+      );
+      setSelectedProductionUnitId(
+        (projectRecord ? readString(projectRecord, "currentUnitId") : "") ||
+          productionPlans[task.id]?.[0]?.id ||
+          "batch-1",
+      );
+      if (!productionPlans[task.id]) {
+        const taskIndex = Math.max(
+          0,
+          taskRows.findIndex((item) => item.id === task.id),
+        );
+        setProductionPlans((current) => ({
+          ...current,
+          [task.id]: createProductionPlan(task, taskIndex),
+        }));
+      }
+    };
 
     const openCreate = () =>
-      attempt("task.write", "创建任务", "TASK:NEW", () => {
+      attempt("task.write", "创建项目", "TASK:NEW", () => {
         setEditingTaskId(null);
-        setTaskForm(initialTaskForm);
+        setTaskForm(createInitialTaskForm());
         setTaskFormError("");
         setTaskPublishAcknowledged(false);
         setTaskDialog("form");
       });
 
-    const openEdit = (task: TaskRow) =>
-      attempt("task.write", "编辑任务", task.id, () => {
-        setEditingTaskId(task.id);
-        setTaskForm({
-          ...initialTaskForm,
-          title: task.title,
-          summary: task.summary,
-          fullBrief: task.fullBrief,
-          taskType: task.type,
-          contentType: task.contentType,
-          reward: String(task.reward),
-          minStars: String(task.minStars),
-          maxRevisions: String(task.maxRevisions),
-          format: ZIP_DELIVERY_FORMAT,
-          applicationDeadline: task.deadline.slice(0, 16),
-          deliveryAt: task.deliveryAt.slice(0, 16),
-        });
-        setTaskFormError("");
-        setTaskPublishAcknowledged(false);
-        setTaskDialog("form");
-      });
-
-    const copyTask = (task: TaskRow) =>
-      attempt("task.write", "复制任务", task.id, () => {
-        const copied: TaskRow = {
-          ...task,
-          id: `TASK-DEMO-${String(taskRows.length + 1).padStart(3, "0")}`,
-          title: `${task.title}（副本）`,
-          status: "草稿",
-          applicants: 0,
-          assignedTo: undefined,
+    const addProductionUnit = () =>
+      attempt("task.write", "新增剧本批次", selectedTask.id, () => {
+        const formalBatchCount = plan.filter((unit) => unit.id.startsWith("batch-")).length;
+        const nextBatchNumber = formalBatchCount + 1;
+        const newUnit: ProductionUnit = {
+          id: `batch-${nextBatchNumber}`,
+          label: batchLabels[nextBatchNumber - 1] ?? `第 ${nextBatchNumber} 卡`,
+          episodeRange: `第 ${(nextBatchNumber - 1) * 10 + 1}–${nextBatchNumber * 10} 集`,
+          status: "待放行",
+          scriptStatus:
+            (scriptEntryModes[selectedTask.id] ?? "progressive") === "preload_all"
+              ? "已预录"
+              : "待补充",
+          normalPrice: roundPrice(selectedTask.reward * (1 + nextBatchNumber * 0.04)),
+          rejectedPrice: roundPrice(selectedTask.reward * 0.3),
+          delayedPrice: roundPrice(selectedTask.reward * 0.82),
+          deadline: "2026-08-28T10:00:00.000Z",
+          reviewStatus: "待审核",
+          accessStatus: "未开放",
+          versions: [],
         };
-        setTaskRows((current) => [copied, ...current]);
-        setToast({ tone: "success", title: "已创建任务副本", detail: "副本保持草稿状态，尚未发布。" });
-        recordAudit("复制任务", task.id, "成功", `new=${copied.id}`);
+        setProductionPlans((current) => ({
+          ...current,
+          [selectedTask.id]: [...(current[selectedTask.id] ?? plan), newUnit],
+        }));
+        setSelectedProductionUnitId(newUnit.id);
+        setToast({
+          tone: "success",
+          title: `${newUnit.label}已加入生产计划`,
+          detail:
+            newUnit.scriptStatus === "已预录"
+              ? "沿用预录全部剧本策略，正文仍未向创作者开放。"
+              : "采用逐批补充策略，发布前需录入该批次剧本。",
+        });
+        recordAudit(
+          "新增剧本批次",
+          `${selectedTask.id}:${newUnit.id}`,
+          "成功",
+          `${newUnit.episodeRange} · ${newUnit.scriptStatus}`,
+        );
       });
 
-    return (
-      <div className="space-y-6">
-        <section className={cn(cardClass, "flex flex-col gap-4 p-5 sm:flex-row sm:items-center sm:justify-between")}>
-          <div>
-            <div className="flex flex-wrap items-center gap-2">
-              <h2 className="font-bold text-[#1d2e27]">任务列表与创建</h2>
-              <Badge tone="purple">ZIP-only</Badge>
-            </div>
-            <p className="mt-1 text-sm leading-6 text-[#6f7b76]">
-              创建时可选择公开任务池或定向邀请；所有任务均需录入完整剧本并以单个 ZIP 压缩包交付。
-            </p>
-          </div>
-          <div className="shrink-0">
-            <button type="button" className={buttonStyles.primary} onClick={openCreate}>
-              {hasPermission("task.write") ? (
-                <Plus className="h-4 w-4" />
-              ) : (
-                <LockKeyhole className="h-4 w-4" />
-              )}
-              创建任务
-            </button>
-          </div>
-        </section>
+    const saveScript = () =>
+      attempt("task.write", "录入批次剧本", unitKey, () => {
+        updateProductionUnit(selectedTask.id, selectedUnit.id, {
+          scriptStatus: selectedUnit.status === "待放行" ? "已预录" : "已录入",
+        });
+        setToast({
+          tone: "success",
+          title: `${selectedUnit.label}剧本已保存`,
+          detail: "仅保存本地 Mock 状态；未上传至生产系统，也未向未授权创作者开放。",
+        });
+        recordAudit(
+          "录入批次剧本",
+          unitKey,
+          "成功",
+          `mode=${scriptEntryModes[selectedTask.id] ?? "progressive"} · MOCK`,
+        );
+      });
 
-        <section className={cn(cardClass, "overflow-hidden")}>
-          <div className="flex flex-col gap-3 border-b border-[#e5e9e7] p-4 lg:flex-row lg:items-center lg:justify-between">
-            <div className="relative w-full lg:max-w-sm">
-              <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#7c8983]" />
-              <input
-                value={taskQuery}
-                onChange={(event) => {
-                  setTaskQuery(event.target.value);
-                  setTaskPage(1);
-                }}
-                className={cn(inputClass, "pl-10")}
-                placeholder="搜索任务标题或编号"
-                aria-label="搜索任务"
-              />
-            </div>
-            <div className="flex flex-wrap items-center gap-2">
-              <select
-                value={taskStatusFilter}
-                onChange={(event) => {
-                  setTaskStatusFilter(event.target.value);
-                  setTaskPage(1);
-                }}
-                className={cn(inputClass, "w-auto min-w-36 pr-8")}
-                aria-label="筛选任务状态"
-              >
-                {["全部状态", "草稿", "待选人", "邀请中", "创作中", "返修中", "已完成"].map((status) => (
-                  <option key={status}>{status}</option>
-                ))}
-              </select>
-              <button type="button" className={buttonStyles.secondary}>
-                <Filter className="h-4 w-4" />
-                更多筛选
-              </button>
-            </div>
-          </div>
+    const confirmAssignment = () =>
+      attempt("candidate.assign", "分配剧本批次", unitKey, () => {
+        if (assignmentMode === "continue") {
+          const originalAssignee =
+            selectedUnit.assigneeId ?? selectedTask.assignedTo ?? normalizedCreators[0]?.id;
+          updateProductionUnit(selectedTask.id, selectedUnit.id, {
+            assigneeId: originalAssignee,
+            status: "已分配",
+            accessStatus: "有效",
+          });
+          setToast({
+            tone: "success",
+            title: `${selectedUnit.label}已交由原作者继续制作`,
+            detail: "剧本访问权限仅对当前执行者开放。",
+          });
+        } else if (assignmentMode === "direct") {
+          updateProductionUnit(selectedTask.id, selectedUnit.id, {
+            assigneeId: selectedReplacementId || undefined,
+            status: "邀请中",
+            accessStatus: "未开放",
+          });
+          setToast({
+            tone: "success",
+            title: `已向${selectedReplacement?.name ?? "所选创作者"}发送 Mock 邀请`,
+            detail: "接受邀请后才开放当前批次剧本。",
+          });
+        } else {
+          updateProductionUnit(selectedTask.id, selectedUnit.id, {
+            assigneeId: undefined,
+            status: "申请中",
+            accessStatus: "未开放",
+          });
+          setToast({
+            tone: "success",
+            title: `${selectedUnit.label}已进入公开任务池`,
+            detail: "申请者只能查看摘要；运营仍需唯一选定一名执行者。",
+          });
+        }
+        recordAudit(
+          "分配剧本批次",
+          unitKey,
+          "成功",
+          `mode=${assignmentMode}; creator=${selectedReplacementId || "original"}`,
+        );
+      });
 
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[980px] text-left text-sm">
-              <thead className="bg-[#f7f9f8] text-[11px] font-bold uppercase tracking-[0.08em] text-[#6d7974]">
-                <tr>
-                  <th className="px-5 py-3">任务</th>
-                  <th className="px-4 py-3">类型</th>
-                  <th className="px-4 py-3">状态</th>
-                  <th className="px-4 py-3">报酬</th>
-                  <th className="px-4 py-3">申请 / 门槛</th>
-                  <th className="px-4 py-3">交付时间</th>
-                  <th className="px-5 py-3 text-right">操作</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[#edf0ee]">
-                {pageRows.map((task) => (
-                  <tr key={task.id} className="hover:bg-[#fafcfb]">
-                    <td className="max-w-[310px] px-5 py-4">
-                      <button
-                        type="button"
-                        className="block text-left font-semibold text-[#1d2e27] outline-none hover:text-[#14634d] focus-visible:underline"
-                        onClick={() => {
-                          setEditingTaskId(task.id);
-                          setTaskForm({
-                            ...initialTaskForm,
-                            title: task.title,
-                            summary: task.summary,
-                            fullBrief: task.fullBrief,
-                            taskType: task.type,
-                            contentType: task.contentType,
-                            reward: String(task.reward),
-                            applicationDeadline: task.deadline.slice(0, 16),
-                            deliveryAt: task.deliveryAt.slice(0, 16),
-                            maxRevisions: String(task.maxRevisions),
-                            minStars: String(task.minStars),
-                            format: ZIP_DELIVERY_FORMAT,
-                          });
-                          setTaskPublishAcknowledged(false);
-                          setTaskDialog("preview");
-                        }}
-                      >
-                        {task.title}
-                      </button>
-                      <p className="mt-1 truncate text-xs text-[#7b8782]">
-                        {task.id} · {task.summary}
-                      </p>
-                    </td>
-                    <td className="px-4 py-4 text-[#53615b]">
-                      <p>{task.type}</p>
-                      <div className="mt-1.5 flex flex-wrap gap-1">
-                        <Badge tone="purple">{task.contentType}</Badge>
-                        <Badge tone="neutral">ZIP-only</Badge>
-                      </div>
-                    </td>
-                    <td className="px-4 py-4">
-                      <Badge tone={getStatusTone(task.status)} dot>
-                        {task.status}
-                      </Badge>
-                    </td>
-                    <td className="px-4 py-4 font-semibold text-[#25372f]">{formatMoney(task.reward)}</td>
-                    <td className="px-4 py-4 text-[#53615b]">
-                      {task.applicants} 人 / {task.minStars || "不限"} 星
-                    </td>
-                    <td className="px-4 py-4">
-                      <p className="text-[#34443d]">{formatDate(task.deliveryAt, true)}</p>
-                      <p className="mt-1 text-xs text-[#7b8782]">当地时区</p>
-                    </td>
-                    <td className="px-5 py-4">
-                      <div className="flex justify-end gap-1">
-                        <button
-                          type="button"
-                          className={buttonStyles.quiet}
-                          onClick={() => openEdit(task)}
-                          aria-label={`编辑 ${task.title}`}
-                        >
-                          <Pencil className="h-4 w-4" />
-                          编辑
-                        </button>
-                        <button
-                          type="button"
-                          className={buttonStyles.quiet}
-                          onClick={() => copyTask(task)}
-                          aria-label={`复制 ${task.title}`}
-                        >
-                          <Copy className="h-4 w-4" />
-                        </button>
-                        <button
-                          type="button"
-                          className={cn(buttonStyles.quiet, "text-[#a32b25] hover:bg-[#fff1ef]")}
-                          disabled={!cancellableTaskStatuses.has(task.status)}
-                          title={
-                            cancellableTaskStatuses.has(task.status)
-                              ? "取消任务"
-                              : `“${task.status}”状态不可直接取消`
-                          }
-                          onClick={() =>
-                            attempt("task.write", "取消任务", task.id, () => {
-                              if (!cancellableTaskStatuses.has(task.status)) {
-                                setToast({
-                                  tone: "danger",
-                                  title: "当前状态不可直接取消",
-                                  detail: `任务已处于“${task.status}”，应进入异常处置流程。`,
-                                });
-                                recordAudit("取消任务", task.id, "拒绝", `STATUS_NOT_CANCELLABLE:${task.status}`);
-                                return;
-                              }
-                              setCancelReason("");
-                              setCancelTaskId(task.id);
-                            })
-                          }
-                          aria-label={`取消 ${task.title}`}
-                        >
-                          <Ban className="h-4 w-4" />
-                        </button>
-                      </div>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-          {!pageRows.length && (
-            <div className="flex min-h-64 flex-col items-center justify-center p-6 text-center">
-              <Inbox className="h-8 w-8 text-[#9aa49f]" />
-              <p className="mt-3 font-semibold text-[#33443c]">没有匹配的任务</p>
-              <p className="mt-1 text-sm text-[#7b8782]">调整关键词或筛选条件后重试。</p>
-            </div>
-          )}
-          <div className="flex items-center justify-between border-t border-[#e5e9e7] px-5 py-3">
-            <p className="text-xs text-[#77837e]">
-              共 {filtered.length} 项 · 第 {taskPage}/{pages} 页
-            </p>
-            <div className="flex gap-1">
-              <button
-                type="button"
-                className={cn(buttonStyles.secondary, "min-h-9 px-3")}
-                disabled={taskPage <= 1}
-                onClick={() => setTaskPage((value) => Math.max(1, value - 1))}
-                aria-label="上一页"
-              >
-                <ChevronLeft className="h-4 w-4" />
-              </button>
-              <button
-                type="button"
-                className={cn(buttonStyles.secondary, "min-h-9 px-3")}
-                disabled={taskPage >= pages}
-                onClick={() => setTaskPage((value) => Math.min(pages, value + 1))}
-                aria-label="下一页"
-              >
-                <ChevronRight className="h-4 w-4" />
-              </button>
-            </div>
-          </div>
-        </section>
-      </div>
-    );
-  }
-
-  function renderCandidates(embedded = false) {
-    const candidateTask = taskRows.find((task) =>
-      normalizedApplications.some(
-        (application) => application.taskId === task.id && application.status === "pending",
-      ),
-    );
-    const pendingApplications = candidateTask
-      ? normalizedApplications.filter(
-          (application) => application.taskId === candidateTask.id && application.status === "pending",
-        )
-      : [];
-    const candidates: CandidateRow[] = pendingApplications.flatMap((application) => {
-      const creator = normalizedCreators.find((item) => item.id === application.creatorId);
-      return creator
-        ? [
-            {
-              ...creator,
-              applicationId: application.id,
-              taskId: application.taskId,
-              statement: application.statement,
-              appliedAt: application.appliedAt,
-            },
-          ]
-        : [];
-    });
-    const inviteCandidates = normalizedCreators;
-    const directedTask =
-      taskRows.find((task) => task.status === "邀请中") ??
-      taskRows.find((task) => ["草稿", "待发布审核"].includes(task.status)) ??
-      taskRows[0];
-    const inviteCount = sourceInvitations.length || 3;
-    return (
-      <div className="space-y-6">
-        <section className={cn(cardClass, "flex flex-col gap-4 p-5 lg:flex-row lg:items-center lg:justify-between")}>
-          <div>
-            <div className="flex flex-wrap items-center gap-2">
-              <h2 className="font-bold text-[#1d2e27]">分配与选人</h2>
-              {embedded && <Badge tone="neutral">任务管理内</Badge>}
-            </div>
-            <p className="mt-1 text-sm leading-6 text-[#6f7b76]">
-              公开任务由运营唯一选人；定向邀请使用 Mock 原子锁，首位接受者成功后其余邀请立即失效。
-            </p>
-          </div>
-          <div className="shrink-0">
-            <div className="inline-flex rounded-xl border border-[#d8dedb] bg-white p-1">
-              <button
-                type="button"
-                onClick={() => setCandidateTab("applicants")}
-                className={cn(
-                  "min-h-9 rounded-lg px-3 text-sm font-semibold outline-none focus-visible:ring-2 focus-visible:ring-[#16765b]",
-                  candidateTab === "applicants" ? "bg-[#e8f2ee] text-[#125d48]" : "text-[#65716c]",
-                )}
-              >
-                公开申请
-              </button>
-              <button
-                type="button"
-                onClick={() => setCandidateTab("invites")}
-                className={cn(
-                  "min-h-9 rounded-lg px-3 text-sm font-semibold outline-none focus-visible:ring-2 focus-visible:ring-[#16765b]",
-                  candidateTab === "invites" ? "bg-[#e8f2ee] text-[#125d48]" : "text-[#65716c]",
-                )}
-              >
-                定向邀请
-              </button>
-            </div>
-          </div>
-        </section>
-
-        {candidateTab === "applicants" ? (
-          <>
-            <section className={cn(cardClass, "p-5")}>
-              <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
-                <div className="flex items-start gap-3">
-                  <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#eaf4f0] text-[#17664f]">
-                    <FileText className="h-5 w-5" />
-                  </div>
-                  <div>
-                    <div className="flex flex-wrap items-center gap-2">
-                      <h3 className="font-bold text-[#1d2e27]">
-                        {candidateTask ? `${candidateTask.id} · ${candidateTask.title}` : "暂无待选人的公开任务"}
-                      </h3>
-                      <Badge tone={selectedAssignee ? "success" : "warning"}>
-                        {selectedAssignee ? "已唯一分配" : "待选人"}
-                      </Badge>
-                    </div>
-                    <p className="mt-1 text-sm text-[#6f7b76]">
-                      {candidateTask
-                        ? `公开申请 · 报酬 ${formatMoney(candidateTask.reward)} · 最低 ${candidateTask.minStars} 星 · ${candidates.length} 位有效申请者`
-                        : "仅展示 applications 中状态为 pending 的真实 Mock 申请记录"}
-                    </p>
-                  </div>
-                </div>
-                <div className="rounded-xl border border-[#dce4e0] bg-[#f7faf8] px-4 py-2.5 text-xs text-[#53625b]">
-                  <span className="font-bold text-[#21342b]">唯一约束：</span>
-                  {selectedAssignee ? `已锁定 ${selectedAssignee}` : "尚未选定执行者"}
-                </div>
-              </div>
-            </section>
-
-            <section className={cn(cardClass, "overflow-hidden")}>
-              <div className="overflow-x-auto">
-                <table className="w-full min-w-[930px] text-left text-sm">
-                  <thead className="bg-[#f7f9f8] text-[11px] font-bold uppercase tracking-[0.08em] text-[#6d7974]">
-                    <tr>
-                      <th className="px-5 py-3">申请者</th>
-                      <th className="px-4 py-3">星级</th>
-                      <th className="px-4 py-3">完成量</th>
-                      <th className="px-4 py-3">按时率</th>
-                      <th className="px-4 py-3">一次通过</th>
-                      <th className="px-4 py-3">返修率</th>
-                      <th className="px-4 py-3">违规摘要</th>
-                      <th className="px-5 py-3 text-right">选人</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-[#edf0ee]">
-                    {candidates.map((creator) => {
-                      const isSelected = selectedAssignee === creator.id;
-                      const lockedOut = Boolean(selectedAssignee && !isSelected);
-                      const eligibilityReasons = candidateTask
-                        ? candidateEligibilityReasons(creator, candidateTask)
-                        : ["未找到对应任务"];
-                      const ineligible = eligibilityReasons.length > 0;
-                      return (
-                        <tr
-                          key={creator.id}
-                          className={cn(
-                            "transition",
-                            isSelected ? "bg-[#edf8f3]" : lockedOut ? "bg-[#fafbfa] opacity-55" : "hover:bg-[#fafcfb]",
-                          )}
-                        >
-                          <td className="px-5 py-4">
-                            <div className="flex items-center gap-3">
-                              <div className="flex h-9 w-9 items-center justify-center rounded-full bg-[#e9eeeb] text-xs font-bold text-[#3c5148]">
-                                {creator.name.slice(0, 1)}
-                              </div>
-                              <div>
-                                <p className="font-semibold text-[#22332b]">{creator.name}</p>
-                                <p className="mt-0.5 text-xs text-[#7b8782]">
-                                  {creator.id} · 申请 {formatDate(creator.appliedAt, true)}
-                                </p>
-                                <p className="mt-1 max-w-xs text-xs leading-5 text-[#64716b]">{creator.statement}</p>
-                              </div>
-                            </div>
-                          </td>
-                          <td className="px-4 py-4">
-                            <div className="flex items-center gap-1 font-semibold text-[#403c24]">
-                              <Star className="h-4 w-4 fill-[#c9901b] text-[#c9901b]" />
-                              {creator.stars || "未评级"}
-                            </div>
-                          </td>
-                          <td className="px-4 py-4 text-[#53615b]">{creator.completed}</td>
-                          <td className="px-4 py-4 text-[#53615b]">{creator.onTimeRate}%</td>
-                          <td className="px-4 py-4 text-[#53615b]">{creator.firstPassRate}%</td>
-                          <td className="px-4 py-4 text-[#53615b]">{creator.revisionRate}%</td>
-                          <td className="px-4 py-4">
-                            <Badge tone={ineligible ? "danger" : "success"}>
-                              {ineligible ? eligibilityReasons.join("；") : "资格校验通过"}
-                            </Badge>
-                            {creator.restrictionReason && (
-                              <p className="mt-1 max-w-52 text-xs leading-5 text-[#8b4a42]">
-                                {creator.restrictionReason}
-                              </p>
-                            )}
-                          </td>
-                          <td className="px-5 py-4 text-right">
-                            {isSelected ? (
-                              <Badge tone="success">
-                                <Check className="h-3.5 w-3.5" />
-                                已选定
-                              </Badge>
-                            ) : (
-                              <button
-                                type="button"
-                                className={cn(buttonStyles.secondary, "min-h-9 px-3")}
-                                disabled={lockedOut || ineligible}
-                                title={ineligible ? eligibilityReasons.join("；") : undefined}
-                                onClick={() =>
-                                  attempt("candidate.assign", "选定执行者", creator.id, () =>
-                                    setCandidateConfirm(creator),
-                                  )
-                                }
-                              >
-                                {hasPermission("candidate.assign") ? (
-                                  <UserCheck className="h-4 w-4" />
-                                ) : (
-                                  <LockKeyhole className="h-4 w-4" />
-                                )}
-                                选定
-                              </button>
-                            )}
-                          </td>
-                        </tr>
-                      );
-                    })}
-                    {!candidates.length && (
-                      <tr>
-                        <td colSpan={8} className="px-5 py-12 text-center text-sm text-[#6f7b76]">
-                          当前任务没有 status=pending 的申请记录，不会从创作者目录补造候选人。
-                        </td>
-                      </tr>
-                    )}
-                  </tbody>
-                </table>
-              </div>
-            </section>
-          </>
-        ) : (
-          <>
-            <section className={cn(cardClass, "p-5")}>
-              <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
-                <div>
-                  <div className="flex flex-wrap items-center gap-2">
-                    <h3 className="font-bold text-[#1d2e27]">
-                      {directedTask?.id ?? "TASK-MOCK"} · {directedTask?.title ?? "定向邀请任务"}
-                    </h3>
-                    <Badge tone={inviteWinner ? "success" : "purple"}>{inviteWinner ? "已锁定" : "邀请中"}</Badge>
-                    <Badge tone="neutral">{inviteCount} 条 MOCK 邀请</Badge>
-                  </div>
-                  <p className="mt-1 text-sm text-[#6f7b76]">
-                    邀请过期：8 月 1 日 18:00 · 全部过期后自动进入公开任务池
-                  </p>
-                </div>
-                <div className="flex flex-wrap gap-2">
-                  <button
-                    type="button"
-                    className={buttonStyles.secondary}
-                    disabled={!inviteSent || Boolean(inviteWinner)}
-                    onClick={() =>
-                      attempt("candidate.assign", "邀请原子锁定", directedTask?.id ?? "TASK-MOCK", () => {
-                        const winner = inviteSelection[0] ?? inviteCandidates[0]?.id;
-                        if (!winner) return;
-                        setInviteWinner(winner);
-                        setToast({
-                          tone: "success",
-                          title: `${winner} 获得任务`,
-                          detail: "Mock 原子锁成功，其余邀请已立即失效。",
-                        });
-                        recordAudit(
-                          "邀请原子锁定",
-                          directedTask?.id ?? "TASK-MOCK",
-                          "成功",
-                          `winner=${winner}`,
-                        );
-                      })
-                    }
-                  >
-                    <Activity className="h-4 w-4" />
-                    模拟首位接受
-                  </button>
-                  <button
-                    type="button"
-                    className={buttonStyles.primary}
-                    disabled={!inviteSelection.length || inviteSent}
-                    onClick={() =>
-                      attempt("candidate.assign", "批量发送邀请", directedTask?.id ?? "TASK-MOCK", () => {
-                        setInviteSent(true);
-                        setToast({
-                          tone: "success",
-                          title: `已发送 ${inviteSelection.length} 条 Mock 邀请`,
-                          detail: "未发送真实邮件、短信或站外通知。",
-                        });
-                        recordAudit(
-                          "批量发送邀请",
-                          directedTask?.id ?? "TASK-MOCK",
-                          "成功",
-                          `creators=${inviteSelection.join(",")}`,
-                        );
-                      })
-                    }
-                  >
-                    <Send className="h-4 w-4" />
-                    批量邀请
-                  </button>
-                </div>
-              </div>
-              {inviteWinner && (
-                <div className="mt-4 flex items-start gap-3 rounded-xl border border-[#b9ddce] bg-[#edf8f3] p-4 text-sm">
-                  <ShieldCheck className="mt-0.5 h-5 w-5 shrink-0 text-[#176548]" />
-                  <div>
-                    <p className="font-bold text-[#175a43]">原子锁已生效：{inviteWinner} 首位接受</p>
-                    <p className="mt-1 text-[#3d6e5d]">
-                      其他 {Math.max(0, inviteSelection.length - 1)} 位创作者的邀请已标记“任务已被其他用户领取”，无法再次接受。
-                    </p>
-                  </div>
-                </div>
-              )}
-            </section>
-
-            <section className={cn(cardClass, "overflow-hidden")}>
-              <div className="overflow-x-auto">
-                <table className="w-full min-w-[820px] text-left text-sm">
-                  <thead className="bg-[#f7f9f8] text-[11px] font-bold uppercase tracking-[0.08em] text-[#6d7974]">
-                    <tr>
-                      <th className="w-14 px-5 py-3">
-                        <span className="sr-only">选择</span>
-                      </th>
-                      <th className="px-4 py-3">创作者</th>
-                      <th className="px-4 py-3">星级 / 履约</th>
-                      <th className="px-4 py-3">KYC</th>
-                      <th className="px-4 py-3">邀请状态</th>
-                      <th className="px-5 py-3">过期时间</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-[#edf0ee]">
-                    {inviteCandidates.map((creator) => {
-                      const checked = inviteSelection.includes(creator.id);
-                      const isWinner = inviteWinner === creator.id;
-                      return (
-                        <tr key={creator.id} className={cn(isWinner && "bg-[#edf8f3]")}>
-                          <td className="px-5 py-4">
-                            <input
-                              type="checkbox"
-                              checked={checked}
-                              disabled={inviteSent}
-                              onChange={() =>
-                                setInviteSelection((current) =>
-                                  checked
-                                    ? current.filter((id) => id !== creator.id)
-                                    : [...current, creator.id],
-                                )
-                              }
-                              className="h-4 w-4 rounded border-[#bcc7c1] accent-[#16644e] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#16765b]"
-                              aria-label={`选择 ${creator.name}`}
-                            />
-                          </td>
-                          <td className="px-4 py-4">
-                            <p className="font-semibold text-[#22332b]">{creator.name}</p>
-                            <p className="mt-0.5 text-xs text-[#7b8782]">{creator.id}</p>
-                          </td>
-                          <td className="px-4 py-4 text-[#53615b]">
-                            {creator.stars || "未评级"} 星 · {creator.onTimeRate}% 按时
-                          </td>
-                          <td className="px-4 py-4">
-                            <Badge tone={getStatusTone(creator.kycStatus)}>{creator.kycStatus}</Badge>
-                          </td>
-                          <td className="px-4 py-4">
-                            <Badge
-                              tone={
-                                isWinner
-                                  ? "success"
-                                  : inviteWinner && checked
-                                    ? "danger"
-                                    : inviteSent && checked
-                                      ? "warning"
-                                      : "neutral"
-                              }
-                            >
-                              {isWinner
-                                ? "已接受 · 获得任务"
-                                : inviteWinner && checked
-                                  ? "已失效"
-                                  : inviteSent && checked
-                                    ? "待接受"
-                                    : "未邀请"}
-                            </Badge>
-                          </td>
-                          <td className="px-5 py-4 text-[#53615b]">8 月 1 日 18:00</td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
-            </section>
-          </>
-        )}
-      </div>
-    );
-  }
-
-  function renderReview(embedded = false) {
-    const submissionCount = sourceSubmissions.length || 3;
-    const reviewLocked = reviewOutcome !== "待审核";
-    const openReview = (action: ReviewForm["action"]) => {
-      if (reviewLocked) {
+    const openBatchReview = (action: ReviewForm["action"]) => {
+      if (!reviewCanBeSubmitted) {
         setToast({
           tone: "info",
           title: "审核结论已锁定",
-          detail: "当前版本已提交结论，不能重复覆盖；新版本提交后才会重新进入待审核。",
+          detail: `${selectedUnit.label}当前结论为“${selectedUnit.reviewStatus}”，不会覆盖既有记录。`,
         });
-        recordAudit(`重复内容审核·${action}`, "SUB-2041", "幂等拦截", `existing=${reviewOutcome}`);
+        recordAudit(
+          `重复内容审核·${action}`,
+          unitKey,
+          "幂等拦截",
+          `existing=${selectedUnit.reviewStatus}`,
+        );
         return;
       }
-      attempt("review.decide", `内容审核·${action}`, "SUB-2041", () => {
+      attempt("review.decide", `内容审核·${action}`, unitKey, () => {
+        setActiveReviewTarget({ taskId: selectedTask.id, unitId: selectedUnit.id });
         setReviewForm({
           action,
           reason: "",
           category: "",
-          deadline: action === "revise" ? "2026-08-02T18:00" : "",
+          deadline: action === "revise" ? "2026-08-08T18:00" : "",
           score: action === "approve" ? "4.5" : "",
         });
         setReviewError("");
@@ -2086,196 +1958,908 @@ export function AdminPortal({
       });
     };
 
+    const decideContinuation = (
+      decision: NonNullable<ProductionUnit["decision"]>,
+    ) =>
+      attempt("task.write", `批次后续决策·${decision}`, unitKey, () => {
+        if (!operationsCanDecide) {
+          setToast({
+            tone: "danger",
+            title: "尚不能作出后续决策",
+            detail: "必须等待内容审核提交最终的通过或拒绝结论。",
+          });
+          recordAudit(
+            `批次后续决策·${decision}`,
+            unitKey,
+            "拒绝",
+            `REVIEW_NOT_FINAL:${selectedUnit.reviewStatus}`,
+          );
+          return;
+        }
+
+        const previousAssignee = selectedUnit.assigneeId;
+        setProductionPlans((current) => {
+          const currentPlan = current[selectedTask.id] ?? plan;
+          return {
+            ...current,
+            [selectedTask.id]: currentPlan.map((unit, index) => {
+              if (unit.id === selectedUnit.id) {
+                return {
+                  ...unit,
+                  decision,
+                  accessStatus:
+                    decision === "原作者续作" ? unit.accessStatus : ("已收回" as const),
+                };
+              }
+              if (
+                decision !== "原作者续作" &&
+                previousAssignee &&
+                unit.assigneeId === previousAssignee
+              ) {
+                return { ...unit, accessStatus: "已收回" as const };
+              }
+              if (index <= selectedUnitIndex) return unit;
+              if (decision === "终止项目") {
+                return {
+                  ...unit,
+                  status: "已终止",
+                  scriptStatus: "已封存" as const,
+                  accessStatus: "未开放" as const,
+                };
+              }
+              if (unit.id === nextUnit?.id && decision === "原作者续作") {
+                return {
+                  ...unit,
+                  assigneeId: previousAssignee,
+                  status: "已分配",
+                  accessStatus: "有效" as const,
+                };
+              }
+              if (unit.id === nextUnit?.id && decision === "转给其他人") {
+                return {
+                  ...unit,
+                  assigneeId: selectedReplacementId || undefined,
+                  status: "邀请中",
+                  accessStatus: "未开放" as const,
+                };
+              }
+              return unit;
+            }),
+          };
+        });
+
+        setToast({
+          tone: decision === "终止项目" ? "danger" : "success",
+          title:
+            decision === "原作者续作"
+              ? `${nextUnit?.label ?? "下一批次"}已交由原作者继续`
+              : decision === "转给其他人"
+                ? `${nextUnit?.label ?? "下一批次"}将转给${selectedReplacement?.name ?? "其他创作者"}`
+                : "项目后续批次已终止",
+          detail:
+            decision === "原作者续作"
+              ? "当前批次已通过的报酬照常结算，下一批次权限已开放。"
+              : "原执行者的全部剧本正文权限已立即收回；已通过批次仍照常结算。",
+        });
+        recordAudit(
+          `批次后续决策·${decision}`,
+          unitKey,
+          "成功",
+          decision === "转给其他人"
+            ? `next=${nextUnit?.id ?? "none"}; creator=${selectedReplacementId}; SCRIPT_ACCESS_REVOKED`
+            : `next=${nextUnit?.id ?? "none"}; SCRIPT_ACCESS_${decision === "终止项目" ? "REVOKED" : "CONTINUED"}`,
+        );
+      });
+
+    const taskAuditRows = liveAudits
+      .filter((event) => event.target.includes(selectedTask.id))
+      .slice(0, 4);
+    const scriptMode = scriptEntryModes[selectedTask.id] ?? "progressive";
+
+    if (taskPageMode === "list") {
+      return (
+        <div className="space-y-5">
+          <SectionHeader
+            eyebrow="Task management"
+            title="任务管理"
+            description="集中查看任务状态与结算配置，需要处理时再进入单个任务。"
+            action={
+              <button type="button" className={buttonStyles.primary} onClick={openCreate}>
+                {hasPermission("task.write") ? (
+                  <Plus className="h-4 w-4" />
+                ) : (
+                  <LockKeyhole className="h-4 w-4" />
+                )}
+                新建任务
+              </button>
+            }
+          />
+
+          <section className={cn(cardClass, "overflow-hidden")}>
+            <div className="flex flex-col gap-3 border-b border-[#e4e9e6] p-4 sm:flex-row sm:items-center">
+              <div className="relative min-w-0 flex-1 sm:max-w-sm">
+                <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#7c8983]" />
+                <input
+                  value={taskQuery}
+                  onChange={(event) => setTaskQuery(event.target.value)}
+                  className={cn(inputClass, "pl-10")}
+                  placeholder="搜索任务名称或编号"
+                  aria-label="搜索任务"
+                />
+              </div>
+              <select
+                value={taskStatusFilter}
+                onChange={(event) => setTaskStatusFilter(event.target.value)}
+                className={cn(inputClass, "sm:w-40")}
+                aria-label="任务状态筛选"
+              >
+                {[
+                  "全部状态",
+                  "待发布审核",
+                  "待选人",
+                  "邀请中",
+                  "申请中",
+                  "创作中",
+                  "已提交",
+                  "审核中",
+                  "返修中",
+                  "已完成",
+                ].map((status) => (
+                  <option key={status}>{status}</option>
+                ))}
+              </select>
+              <span className="whitespace-nowrap text-xs text-[#7a8681]">
+                共 {filteredTasks.length} 个任务
+              </span>
+            </div>
+
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[980px] border-collapse text-left">
+                <thead className="bg-[#f8faf9] text-[11px] font-bold uppercase tracking-[0.08em] text-[#75817c]">
+                  <tr>
+                    <th className="px-5 py-3.5">任务</th>
+                    <th className="px-4 py-3.5">卡次配置</th>
+                    <th className="px-4 py-3.5">进度</th>
+                    <th className="px-4 py-3.5">结算总额</th>
+                    <th className="px-4 py-3.5">最终交付</th>
+                    <th className="px-5 py-3.5 text-right">操作</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#edf0ee]">
+                  {filteredTasks.map((task, taskIndex) => {
+                    const taskPlan =
+                      productionPlans[task.id] ?? createProductionPlan(task, taskIndex);
+                    const configuredBatches = taskPlan.filter((unit) =>
+                      unit.id.startsWith("batch-"),
+                    );
+                    const completedBatches = configuredBatches.filter((unit) =>
+                      ["已通过", "已完成", "已结算"].includes(unit.reviewStatus),
+                    ).length;
+                    const totalAmount = configuredBatches.reduce(
+                      (sum, unit) => sum + unit.normalPrice,
+                      0,
+                    );
+                    return (
+                      <tr key={task.id} className="group transition hover:bg-[#fafcfb]">
+                        <td className="px-5 py-4">
+                          <div className="flex items-start gap-3">
+                            <span className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#e8f2ee] text-[#17634d]">
+                              <BookOpenCheck className="h-[18px] w-[18px]" />
+                            </span>
+                            <div className="min-w-0">
+                              <p className="max-w-[330px] truncate text-sm font-bold text-[#24362e]">
+                                {task.title}
+                              </p>
+                              <p className="mt-1 text-xs text-[#7a8681]">
+                                {task.id} · {task.contentType}
+                              </p>
+                            </div>
+                          </div>
+                        </td>
+                        <td className="px-4 py-4">
+                          <p className="text-sm font-semibold text-[#34463d]">
+                            {configuredBatches.length} 卡
+                          </p>
+                          <p className="mt-1 text-xs text-[#7a8681]">
+                            每卡 {task.maxRevisions} 次返修
+                          </p>
+                        </td>
+                        <td className="px-4 py-4">
+                          <div className="flex items-center gap-2">
+                            <Badge tone={getStatusTone(task.status)} dot>
+                              {task.status}
+                            </Badge>
+                          </div>
+                          <p className="mt-1.5 text-xs text-[#7a8681]">
+                            {completedBatches}/{configuredBatches.length} 卡完成
+                          </p>
+                        </td>
+                        <td className="px-4 py-4">
+                          <p className="text-sm font-bold text-[#263a31]">
+                            {formatMoney(totalAmount)}
+                          </p>
+                          <p className="mt-1 text-xs text-[#7a8681]">按正常验收金额</p>
+                        </td>
+                        <td className="px-4 py-4">
+                          <p className="text-sm font-semibold text-[#34463d]">
+                            {formatDate(task.deliveryAt, true)}
+                          </p>
+                        </td>
+                        <td className="px-5 py-4 text-right">
+                          <button
+                            type="button"
+                            className={cn(buttonStyles.secondary, "min-h-10 px-3.5")}
+                            onClick={() => selectTask(task)}
+                            aria-label={`进入${task.title}操作页`}
+                          >
+                            <Eye className="h-4 w-4" />
+                            进入操作
+                          </button>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+              {!filteredTasks.length && (
+                <div className="flex min-h-52 flex-col items-center justify-center px-6 text-center">
+                  <Inbox className="h-7 w-7 text-[#9aa59f]" />
+                  <p className="mt-2 text-sm font-semibold text-[#52615a]">没有匹配任务</p>
+                  <p className="mt-1 text-xs text-[#83908a]">调整搜索词或状态筛选后重试。</p>
+                </div>
+              )}
+            </div>
+          </section>
+        </div>
+      );
+    }
+
     return (
       <div className="space-y-6">
-        <section className={cn(cardClass, "flex flex-col gap-4 p-5 lg:flex-row lg:items-center lg:justify-between")}>
-          <div>
+        <SectionHeader
+          eyebrow={`${selectedTask.id} · Task operations`}
+          title={selectedTask.title}
+          description="按卡次处理剧本、人员、交付审核和结算，不影响其他任务。"
+          action={
             <div className="flex flex-wrap items-center gap-2">
-              <h2 className="font-bold text-[#1d2e27]">内容审核</h2>
-              {embedded && <Badge tone="neutral">任务管理内</Badge>}
+              <Badge tone={getStatusTone(selectedTask.status)} dot>
+                {selectedTask.status}
+              </Badge>
+              <button
+                type="button"
+                className={buttonStyles.secondary}
+                onClick={() => setTaskPageMode("list")}
+              >
+                返回任务列表
+              </button>
             </div>
-            <p className="mt-1 text-sm leading-6 text-[#6f7b76]">
-              对照完整剧本审阅每个 ZIP 作品版本及 Mock 解包清单。审核结论与付款权限严格分离。
-            </p>
-          </div>
-          <div className="flex shrink-0 items-center gap-2">
-            <Badge tone="warning">{submissionCount} 项待处理 · MOCK</Badge>
-            <span className="text-xs text-[#718079]">SLA 剩余 42 分钟</span>
-          </div>
-        </section>
+          }
+        />
 
-        <div className="grid gap-5 xl:grid-cols-[minmax(0,1.4fr)_minmax(320px,.6fr)]">
-          <div className="space-y-5">
-            <section className={cn(cardClass, "overflow-hidden")}>
-              <div className="flex flex-col gap-3 border-b border-[#e4e9e6] px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
-                <div>
-                  <div className="flex flex-wrap items-center gap-2">
-                    <h3 className="font-bold text-[#1d2e27]">SUB-2041 · 版本 v3</h3>
-                    <Badge tone={getStatusTone(reviewOutcome)}>{reviewOutcome}</Badge>
-                    <Badge tone="neutral">ZIP 扫描与清单校验通过 · MOCK</Badge>
+        <div className="overflow-x-auto pb-2">
+          <div className="grid min-w-[1180px] grid-cols-[230px_minmax(0,1fr)_318px] items-start gap-5">
+            <aside className={cn(cardClass, "sticky top-5 overflow-hidden")} aria-label="任务卡次">
+              <div>
+                <div className="flex items-center justify-between px-4 pb-2 pt-4">
+                  <div>
+                    <h3 className="text-xs font-bold uppercase tracking-[0.1em] text-[#617069]">
+                      制作批次
+                    </h3>
+                    <p className="mt-1 text-[11px] text-[#87928d]">每一卡固定包含十集</p>
                   </div>
-                  <p className="mt-1 text-xs text-[#74807b]">提交人 CR-003 · 8 月 1 日 14:32 · SHA-256 8ac4…91ef</p>
+                  <button
+                    type="button"
+                    className="flex h-9 w-9 items-center justify-center rounded-lg text-[#3d5b4f] outline-none hover:bg-[#edf3f0] focus-visible:ring-2 focus-visible:ring-[#16765b]"
+                    onClick={addProductionUnit}
+                    aria-label="新增下一批次"
+                    title="新增下一批次"
+                  >
+                    <Plus className="h-4 w-4" />
+                  </button>
                 </div>
-                <button
-                  type="button"
-                  className={buttonStyles.secondary}
-                  onClick={() =>
-                    setToast({
-                      tone: "info",
-                      title: "ZIP 解包预览为本地 Mock",
-                      detail: "仅展示模拟文件清单，不读取真实压缩包，也不会执行其中任何文件。",
-                    })
-                  }
-                >
-                  <Eye className="h-4 w-4" />
-                  查看解包清单
-                </button>
+                <div className="space-y-1 px-2 pb-3">
+                  {plan.map((unit, index) => (
+                    <button
+                      key={unit.id}
+                      type="button"
+                      onClick={() => setSelectedProductionUnitId(unit.id)}
+                      className={cn(
+                        "flex w-full items-start gap-3 rounded-xl px-3 py-3 text-left outline-none transition hover:bg-[#f5f8f6] focus-visible:ring-2 focus-visible:ring-[#16765b]",
+                        selectedUnit.id === unit.id && "bg-[#edf6f2]",
+                      )}
+                    >
+                      <span
+                        className={cn(
+                          "mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-xs font-bold",
+                          selectedUnit.id === unit.id
+                            ? "bg-[#17634d] text-white"
+                            : "bg-[#e8eeeb] text-[#52635b]",
+                        )}
+                      >
+                        {index + 1}
+                      </span>
+                      <span className="min-w-0 flex-1">
+                        <span className="flex items-center justify-between gap-2">
+                          <strong className="text-sm text-[#2b3e35]">{unit.label}</strong>
+                          <Badge tone={getStatusTone(unit.status)}>{unit.status}</Badge>
+                        </span>
+                        <span className="mt-1 block text-xs text-[#76837d]">{unit.episodeRange}</span>
+                        <span className="mt-1 block text-[11px] text-[#8a9590]">
+                          {formatMoney(unit.normalPrice)}
+                        </span>
+                      </span>
+                    </button>
+                  ))}
+                </div>
               </div>
-              <div className="bg-[#edf0ee] p-4 sm:p-6">
-                <div className="mx-auto max-w-4xl overflow-hidden rounded-xl border border-[#cdd7d2] bg-white shadow-sm">
-                  <div className="flex flex-col gap-4 border-b border-[#e0e6e3] bg-[#26342e] p-5 text-white sm:flex-row sm:items-center sm:justify-between">
-                    <div className="flex items-center gap-3">
-                      <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl border border-white/15 bg-white/10">
-                        <Archive className="h-6 w-6" />
+            </aside>
+
+            <div className="min-w-0 space-y-5">
+              <section className={cn(cardClass, "overflow-hidden")}>
+                <div className="border-b border-[#e4e9e6] px-5 py-4">
+                  <div className="flex items-start justify-between gap-5">
+                    <div>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <Badge tone="info">{selectedTask.id}</Badge>
+                        <Badge tone={getStatusTone(selectedTask.status)} dot>
+                          {selectedTask.status}
+                        </Badge>
+                        <Badge tone="purple">剧本分批生产</Badge>
                       </div>
-                      <div>
-                        <p className="font-semibold">SUB-2041-v3.zip</p>
-                        <p className="mt-1 text-xs text-white/65">84.6 MB · 单个 ZIP 压缩包 · SHA-256 8ac4…91ef</p>
-                      </div>
+                      <h2 className="mt-3 text-xl font-bold tracking-[-0.02em] text-[#17251f]">
+                        {selectedTask.title}
+                      </h2>
+                      <p className="mt-1.5 max-w-3xl text-sm leading-6 text-[#68756f]">
+                        {selectedTask.summary}
+                      </p>
                     </div>
-                    <Badge tone="success">Mock 扫描与解包通过</Badge>
+                    <div className="shrink-0 text-right">
+                      <p className="text-xs text-[#7b8782]">当前批次</p>
+                      <p className="mt-1 text-lg font-bold text-[#1c3f32]">{selectedUnit.label}</p>
+                      <p className="mt-0.5 text-xs text-[#6f7c76]">{selectedUnit.episodeRange}</p>
+                    </div>
                   </div>
-                  <div className="divide-y divide-[#edf1ef]">
+                </div>
+                <div className="grid divide-x divide-[#e8ecea] md:grid-cols-3">
+                  {[
+                    ["项目类型", `${selectedTask.contentType} · ${selectedTask.type}`],
+                    ["当前执行者", assignee?.name ?? "待分配"],
+                    ["项目交付", formatDate(selectedTask.deliveryAt, true)],
+                  ].map(([label, value]) => (
+                    <div key={label} className="px-5 py-4">
+                      <p className="text-[11px] font-semibold text-[#7c8882]">{label}</p>
+                      <p className="mt-1 text-sm font-bold text-[#304139]">{value}</p>
+                    </div>
+                  ))}
+                </div>
+              </section>
+
+              <section className={cn(cardClass, "p-5")}>
+                <div className="flex items-start justify-between gap-4">
+                  <div>
+                    <div className="flex items-center gap-2">
+                      <span className="flex h-7 w-7 items-center justify-center rounded-full bg-[#e7f2ed] text-xs font-bold text-[#176049]">
+                        1
+                      </span>
+                      <h3 className="font-bold text-[#1d2e27]">剧本计划与录入</h3>
+                    </div>
+                    <p className="ml-9 mt-1 text-xs leading-5 text-[#75817c]">
+                      可在项目开始时预录全部批次，也可在前一批审核后逐批补充。
+                    </p>
+                  </div>
+                  <Badge tone={getStatusTone(selectedUnit.scriptStatus)}>
+                    {selectedUnit.scriptStatus}
+                  </Badge>
+                </div>
+
+                <div className="ml-9 mt-4 grid gap-3 md:grid-cols-2">
+                  {[
+                    {
+                      value: "preload_all" as const,
+                      title: "预录全部剧本",
+                      detail: "提前录入所有批次，未放行内容保持封存。",
+                    },
+                    {
+                      value: "progressive" as const,
+                      title: "逐批补充剧本",
+                      detail: "审核与续作决定完成后再补充下一批。",
+                    },
+                  ].map((mode) => (
+                    <label
+                      key={mode.value}
+                      className={cn(
+                        "flex cursor-pointer gap-3 rounded-xl border p-3.5 transition",
+                        scriptMode === mode.value
+                          ? "border-[#94c4b2] bg-[#edf7f3]"
+                          : "border-[#dfe5e2] hover:bg-[#fafcfb]",
+                      )}
+                    >
+                      <input
+                        type="radio"
+                        name={`script-mode-${selectedTask.id}`}
+                        checked={scriptMode === mode.value}
+                        onChange={() =>
+                          attempt("task.write", "调整剧本录入策略", selectedTask.id, () =>
+                            setScriptEntryModes((current) => ({
+                              ...current,
+                              [selectedTask.id]: mode.value,
+                            })),
+                          )
+                        }
+                        className="mt-1 accent-[#17634d]"
+                      />
+                      <span>
+                        <strong className="block text-sm text-[#2b3d35]">{mode.title}</strong>
+                        <span className="mt-1 block text-xs leading-5 text-[#74807b]">
+                          {mode.detail}
+                        </span>
+                      </span>
+                    </label>
+                  ))}
+                </div>
+
+                <div className="ml-9 mt-4 rounded-xl border border-[#dfe5e2] bg-[#fafcfb] p-4">
+                  <div className="flex items-start justify-between gap-4">
+                    <div>
+                      <p className="text-sm font-bold text-[#2a3c34]">
+                        {selectedUnit.label} · {selectedUnit.episodeRange}
+                      </p>
+                      <p className="mt-1 text-xs leading-5 text-[#74807b]">
+                        剧本正文支持在线录入或 Mock 文件登记；未放行前不会向创作者显示。
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      className={buttonStyles.secondary}
+                      onClick={saveScript}
+                    >
+                      {hasPermission("task.write") ? (
+                        <FileCheck2 className="h-4 w-4" />
+                      ) : (
+                        <LockKeyhole className="h-4 w-4" />
+                      )}
+                      保存剧本
+                    </button>
+                  </div>
+                  <textarea
+                    key={unitKey}
+                    defaultValue={
+                      selectedUnit.scriptStatus === "待补充"
+                        ? ""
+                        : selectedUnit.script ??
+                          `${selectedUnit.episodeRange}剧本正文（Mock）：${selectedTask.fullBrief}`
+                    }
+                    rows={5}
+                    readOnly={!hasPermission("task.write")}
+                    className={cn(inputClass, "mt-3 resize-y py-3 leading-6")}
+                    placeholder="录入该批次完整剧本、集数结构和创作要求"
+                    aria-label={`${selectedUnit.label}剧本正文`}
+                  />
+                  <div className="mt-3 flex flex-wrap items-center justify-between gap-3 text-xs text-[#718079]">
+                    <span>版本 SCRIPT-{selectedUnit.id.toUpperCase()}-1.2 · 本地 Mock 存储</span>
+                    <span>未开放批次不返回正文</span>
+                  </div>
+                </div>
+              </section>
+
+              <section className={cn(cardClass, "p-5")}>
+                <div className="flex items-center gap-2">
+                  <span className="flex h-7 w-7 items-center justify-center rounded-full bg-[#e7f2ed] text-xs font-bold text-[#176049]">
+                    2
+                  </span>
+                  <div>
+                    <h3 className="font-bold text-[#1d2e27]">价格与履约条件</h3>
+                    <p className="mt-0.5 text-xs text-[#75817c]">
+                      三种金额在创作者接受前固定展示，发布后不得静默修改。
+                    </p>
+                  </div>
+                </div>
+                <div className="ml-9 mt-4 grid gap-3 md:grid-cols-3">
+                  {[
+                    {
+                      label: "正常通过",
+                      value: selectedUnit.normalPrice,
+                      detail: "审核通过后生成待生效账单",
+                      tone: "success" as BadgeTone,
+                    },
+                    {
+                      label: "未过审",
+                      value: selectedUnit.rejectedPrice,
+                      detail: "最终拒绝时按预设金额结算",
+                      tone: "danger" as BadgeTone,
+                    },
+                    {
+                      label: "延期交付",
+                      value: selectedUnit.delayedPrice,
+                      detail: "超过期限时按预设金额结算",
+                      tone: "warning" as BadgeTone,
+                    },
+                  ].map((price) => (
+                    <div key={price.label} className="rounded-xl border border-[#e0e6e3] p-4">
+                      <div className="flex items-center justify-between">
+                        <p className="text-xs font-semibold text-[#68756f]">{price.label}</p>
+                        <Badge tone={price.tone}>{selectedUnit.label}</Badge>
+                      </div>
+                      <p className="mt-2 text-xl font-bold tracking-[-0.03em] text-[#20342b]">
+                        {formatMoney(price.value)}
+                      </p>
+                      <p className="mt-1 text-xs leading-5 text-[#7a8681]">{price.detail}</p>
+                    </div>
+                  ))}
+                </div>
+              </section>
+
+              <section className={cn(cardClass, "p-5")}>
+                <div className="flex items-start justify-between gap-4">
+                  <div className="flex items-start gap-2">
+                    <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[#e7f2ed] text-xs font-bold text-[#176049]">
+                      3
+                    </span>
+                    <div>
+                      <h3 className="font-bold text-[#1d2e27]">分配执行者</h3>
+                      <p className="mt-0.5 text-xs text-[#75817c]">
+                        运营可继续原作者、定向选择人员，或进入公开任务池。
+                      </p>
+                    </div>
+                  </div>
+                  <Badge tone={selectedUnit.assigneeId ? "success" : "warning"}>
+                    {selectedUnit.assigneeId ? `当前：${assignee?.name ?? selectedUnit.assigneeId}` : "待分配"}
+                  </Badge>
+                </div>
+                <div className="ml-9 mt-4 space-y-3">
+                  <div className="grid gap-2 md:grid-cols-3">
                     {[
-                      ["final/video.mp4", "最终成片 · 58.2 MB"],
-                      ["source/project-files.zip", "创作源文件包 · 24.8 MB"],
-                      ["documents/素材授权与字体清单.pdf", "合规说明 · 1.2 MB"],
-                      ["documents/提交说明.txt", "版本说明 · 4 KB"],
-                    ].map(([path, meta]) => (
-                      <div key={path} className="flex items-center gap-3 px-5 py-3.5">
-                        <FileText className="h-4 w-4 shrink-0 text-[#648075]" />
-                        <div className="min-w-0">
-                          <p className="truncate font-mono text-xs font-semibold text-[#2b4037]">{path}</p>
-                          <p className="mt-0.5 text-xs text-[#76837d]">{meta}</p>
+                      { value: "continue" as const, label: "原作者继续", icon: RefreshCcw },
+                      { value: "direct" as const, label: "定向选择人员", icon: UserCheck },
+                      { value: "pool" as const, label: "进入公开任务池", icon: Users },
+                    ].map((mode) => {
+                      const Icon = mode.icon;
+                      return (
+                        <button
+                          key={mode.value}
+                          type="button"
+                          onClick={() =>
+                            setAssignmentModes((current) => ({
+                              ...current,
+                              [unitKey]: mode.value,
+                            }))
+                          }
+                          className={cn(
+                            "flex min-h-12 items-center justify-center gap-2 rounded-xl border px-3 text-sm font-semibold outline-none transition focus-visible:ring-2 focus-visible:ring-[#16765b]",
+                            assignmentMode === mode.value
+                              ? "border-[#8ebdab] bg-[#edf7f3] text-[#155a45]"
+                              : "border-[#dce3df] bg-white text-[#56645e] hover:bg-[#f7faf8]",
+                          )}
+                        >
+                          <Icon className="h-4 w-4" />
+                          {mode.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  {assignmentMode === "direct" && (
+                    <div className="grid gap-3 rounded-xl border border-[#e0e6e3] bg-[#fafcfb] p-4 md:grid-cols-[1fr_auto] md:items-end">
+                      <Field label="选择创作者" hint="列表包含星级、KYC 与履约摘要。">
+                        <select
+                          value={selectedReplacementId}
+                          onChange={(event) => setSelectedReplacementId(event.target.value)}
+                          className={inputClass}
+                        >
+                          {normalizedCreators.map((creator) => (
+                            <option key={creator.id} value={creator.id}>
+                              {creator.name} · {creator.stars || "未评级"} 星 · 按时率 {creator.onTimeRate}% · KYC {creator.kycStatus}
+                            </option>
+                          ))}
+                        </select>
+                      </Field>
+                      <Badge
+                        tone={
+                          selectedReplacement?.kycStatus === "已通过" &&
+                          selectedReplacement?.regionEligible
+                            ? "success"
+                            : "danger"
+                        }
+                      >
+                        {selectedReplacement?.kycStatus === "已通过" &&
+                        selectedReplacement?.regionEligible
+                          ? "资格校验通过"
+                          : "资格受限"}
+                      </Badge>
+                    </div>
+                  )}
+
+                  <div className="flex justify-end">
+                    <button
+                      type="button"
+                      className={buttonStyles.primary}
+                      onClick={confirmAssignment}
+                    >
+                      {hasPermission("candidate.assign") ? (
+                        <UserCheck className="h-4 w-4" />
+                      ) : (
+                        <LockKeyhole className="h-4 w-4" />
+                      )}
+                      确认本批次分配
+                    </button>
+                  </div>
+                </div>
+              </section>
+
+              <section className={cn(cardClass, "overflow-hidden")}>
+                <div className="flex items-center justify-between border-b border-[#e4e9e6] px-5 py-4">
+                  <div className="flex items-center gap-2">
+                    <span className="flex h-7 w-7 items-center justify-center rounded-full bg-[#e7f2ed] text-xs font-bold text-[#176049]">
+                      4
+                    </span>
+                    <div>
+                      <h3 className="font-bold text-[#1d2e27]">ZIP 提交版本与审核证据</h3>
+                      <p className="mt-0.5 text-xs text-[#75817c]">
+                        每个十集批次一次提交一个 ZIP，返修不会覆盖历史版本。
+                      </p>
+                    </div>
+                  </div>
+                  <Badge tone="neutral">ZIP-only</Badge>
+                </div>
+                {selectedUnit.versions.length ? (
+                  <div className="divide-y divide-[#edf0ee]">
+                    {selectedUnit.versions.map((version, index) => (
+                      <div key={version.version} className="flex items-center gap-4 px-5 py-4">
+                        <div
+                          className={cn(
+                            "flex h-10 w-10 shrink-0 items-center justify-center rounded-xl",
+                            index === 0
+                              ? "bg-[#e8f4ef] text-[#17634d]"
+                              : "bg-[#edf1ef] text-[#68756f]",
+                          )}
+                        >
+                          <Archive className="h-5 w-5" />
+                        </div>
+                        <div className="min-w-0 flex-1">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <p className="font-semibold text-[#293b33]">{version.fileName}</p>
+                            <Badge tone={index === 0 ? "success" : "neutral"}>
+                              {index === 0 ? "当前版本" : "历史只读"}
+                            </Badge>
+                          </div>
+                          <p className="mt-1 text-xs text-[#75817c]">
+                            {version.version} · {formatDate(version.submittedAt, true)} · SHA-256 {version.hash}
+                          </p>
+                        </div>
+                        <div className="text-right">
+                          <Badge tone="success">{version.scan}</Badge>
+                          <p className="mt-1 text-[11px] text-[#85908b]">本地 Mock 清单</p>
                         </div>
                       </div>
                     ))}
                   </div>
-                  <div className="border-t border-[#e0e6e3] bg-[#f7faf8] px-5 py-3 text-[11px] text-[#68766f]">
-                    DEMO ARCHIVE MANIFEST · NOT A REAL FILE · 未执行压缩包内容
+                ) : (
+                  <div className="flex min-h-40 flex-col items-center justify-center px-5 py-8 text-center">
+                    <Inbox className="h-7 w-7 text-[#9aa59f]" />
+                    <p className="mt-2 text-sm font-semibold text-[#52615a]">尚未提交该批次 ZIP</p>
+                    <p className="mt-1 text-xs text-[#83908a]">分配并开放剧本后由创作者提交。</p>
+                  </div>
+                )}
+                <div className="border-t border-[#e4e9e6] bg-[#f8faf9] px-5 py-4">
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div>
+                      <p className="text-sm font-semibold text-[#34463d]">
+                        当前审核结论：{selectedUnit.reviewStatus}
+                      </p>
+                      <p className="mt-1 text-xs text-[#74807b]">
+                        审核可逐集标注问题，但最终形成一个批次级结论与一笔结算。
+                      </p>
+                    </div>
+                    <Badge tone={getStatusTone(selectedUnit.reviewStatus)} dot>
+                      {selectedUnit.reviewStatus}
+                    </Badge>
                   </div>
                 </div>
-              </div>
-              <div className="flex flex-col gap-3 border-t border-[#e4e9e6] px-5 py-4 lg:flex-row lg:items-center lg:justify-between">
-                <p className="text-xs leading-5 text-[#6f7b76]">
-                  当前审核人仅能提交内容结论，无法修改钱包、星级或执行付款。
-                </p>
-                <div className="flex flex-wrap gap-2">
+              </section>
+            </div>
+
+            <aside className="sticky top-5 space-y-5" aria-label="决策与审计">
+              <section className={cn(cardClass, "p-5")}>
+                <div className="flex items-center justify-between">
+                  <h3 className="font-bold text-[#1d2e27]">当前履约摘要</h3>
+                  <Badge tone="neutral">MOCK</Badge>
+                </div>
+                <dl className="mt-4 space-y-3 text-sm">
+                  {[
+                    ["批次", `${selectedUnit.label} · ${selectedUnit.episodeRange}`],
+                    ["正常报酬", formatMoney(selectedUnit.normalPrice)],
+                    ["未过审报酬", formatMoney(selectedUnit.rejectedPrice)],
+                    ["延期报酬", formatMoney(selectedUnit.delayedPrice)],
+                    ["截止时间", formatDate(selectedUnit.deadline, true)],
+                    ["剧本权限", selectedUnit.accessStatus],
+                  ].map(([term, value]) => (
+                    <div key={term} className="flex items-start justify-between gap-3">
+                      <dt className="text-xs text-[#7a8681]">{term}</dt>
+                      <dd className="text-right text-xs font-semibold text-[#35463e]">{value}</dd>
+                    </div>
+                  ))}
+                </dl>
+                {selectedUnit.decision && (
+                  <div className="mt-4 rounded-xl border border-[#cfe0d8] bg-[#f0f7f4] p-3">
+                    <p className="text-xs font-semibold text-[#236048]">后续决定</p>
+                    <p className="mt-1 text-sm font-bold text-[#194d3b]">{selectedUnit.decision}</p>
+                  </div>
+                )}
+              </section>
+
+              <section className={cn(cardClass, "p-5")}>
+                <div className="flex items-start gap-3">
+                  <ClipboardCheck className="mt-0.5 h-5 w-5 shrink-0 text-[#2e735d]" />
+                  <div>
+                    <h3 className="font-bold text-[#1d2e27]">内容质量审核</h3>
+                    <p className="mt-1 text-xs leading-5 text-[#74807b]">
+                      审核人员只给质量结论、评分和返修意见，不能分配人员或执行付款。
+                    </p>
+                  </div>
+                </div>
+                <div className="mt-4 rounded-xl border border-[#e1e6e3] bg-[#fafcfb] p-3">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-semibold text-[#5f6d66]">批次结论</span>
+                    <Badge tone={getStatusTone(selectedUnit.reviewStatus)}>
+                      {selectedUnit.reviewStatus}
+                    </Badge>
+                  </div>
+                  <p className="mt-2 text-xs leading-5 text-[#75817c]">
+                    结构化意见可精确到具体集数，结论仍以整个十集 ZIP 为单位。
+                  </p>
+                </div>
+                <div className="mt-4 grid gap-2">
+                  <button
+                    type="button"
+                    className={buttonStyles.primary}
+                    disabled={!reviewCanBeSubmitted}
+                    onClick={() => openBatchReview("approve")}
+                  >
+                    {hasPermission("review.decide") ? (
+                      <CheckCircle2 className="h-4 w-4" />
+                    ) : (
+                      <LockKeyhole className="h-4 w-4" />
+                    )}
+                    通过并评分
+                  </button>
+                  <div className="grid grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      className={buttonStyles.secondary}
+                      disabled={!reviewCanBeSubmitted}
+                      onClick={() => openBatchReview("revise")}
+                    >
+                      <RefreshCcw className="h-4 w-4" />
+                      返修
+                    </button>
+                    <button
+                      type="button"
+                      className={buttonStyles.warning}
+                      disabled={!reviewCanBeSubmitted}
+                      onClick={() => openBatchReview("reject")}
+                    >
+                      <XCircle className="h-4 w-4" />
+                      拒绝
+                    </button>
+                  </div>
+                </div>
+                {!hasPermission("review.decide") && (
+                  <p className="mt-3 rounded-lg bg-[#f4f6f5] px-3 py-2 text-xs leading-5 text-[#65726c]">
+                    当前角色只能查看审核证据。点击操作会触发 RBAC 拦截并记录审计事件。
+                  </p>
+                )}
+              </section>
+
+              <section className={cn(cardClass, "p-5")}>
+                <div className="flex items-start gap-3">
+                  <ArrowRight className="mt-0.5 h-5 w-5 shrink-0 text-[#2e735d]" />
+                  <div>
+                    <h3 className="font-bold text-[#1d2e27]">后续制作决定</h3>
+                    <p className="mt-1 text-xs leading-5 text-[#74807b]">
+                      运营根据最终审核结论决定原作者续作、转给他人或终止项目。
+                    </p>
+                  </div>
+                </div>
+                {!operationsCanDecide && (
+                  <div className="mt-4 flex gap-2 rounded-xl border border-[#ecd89e] bg-[#fff9e9] p-3">
+                    <Clock3 className="mt-0.5 h-4 w-4 shrink-0 text-[#8a5b08]" />
+                    <p className="text-xs leading-5 text-[#73520f]">
+                      等待内容审核给出通过或拒绝的最终结论；返修期间不可放行下一批。
+                    </p>
+                  </div>
+                )}
+                <Field label="换人时指定新创作者">
+                  <select
+                    value={selectedReplacementId}
+                    onChange={(event) => setSelectedReplacementId(event.target.value)}
+                    className={cn(inputClass, "mt-4")}
+                  >
+                    {normalizedCreators.map((creator) => (
+                      <option key={creator.id} value={creator.id}>
+                        {creator.name} · {creator.stars || "未评级"} 星
+                      </option>
+                    ))}
+                  </select>
+                </Field>
+                <div className="mt-4 grid gap-2">
+                  <button
+                    type="button"
+                    className={buttonStyles.primary}
+                    disabled={!operationsCanDecide || !nextUnit}
+                    onClick={() => decideContinuation("原作者续作")}
+                  >
+                    <RefreshCcw className="h-4 w-4" />
+                    原作者继续{nextUnit ? ` · ${nextUnit.label}` : ""}
+                  </button>
                   <button
                     type="button"
                     className={buttonStyles.secondary}
-                    disabled={reviewLocked}
-                    onClick={() => openReview("revise")}
+                    disabled={!operationsCanDecide || !nextUnit}
+                    onClick={() => decideContinuation("转给其他人")}
                   >
-                    <RefreshCcw className="h-4 w-4" />
-                    要求返修
+                    <UserCheck className="h-4 w-4" />
+                    转给其他人制作
                   </button>
                   <button
                     type="button"
                     className={buttonStyles.warning}
-                    disabled={reviewLocked}
-                    onClick={() => openReview("reject")}
+                    disabled={!operationsCanDecide}
+                    onClick={() => decideContinuation("终止项目")}
                   >
-                    <XCircle className="h-4 w-4" />
-                    拒绝
-                  </button>
-                  <button
-                    type="button"
-                    className={buttonStyles.primary}
-                    disabled={reviewLocked}
-                    onClick={() => openReview("approve")}
-                  >
-                    <CheckCircle2 className="h-4 w-4" />
-                    审核通过
+                    <Ban className="h-4 w-4" />
+                    终止后续批次
                   </button>
                 </div>
-              </div>
-            </section>
-
-            <section className={cn(cardClass, "overflow-hidden")}>
-              <div className="border-b border-[#e5e9e7] px-5 py-4">
-                <h3 className="font-bold text-[#1d2e27]">版本时间线</h3>
-              </div>
-              <div className="divide-y divide-[#edf0ee]">
-                {[
-                  { version: "v3", time: "8 月 1 日 14:32", note: "ZIP 包：根据返修意见调整字幕安全区", current: true },
-                  { version: "v2", time: "7 月 31 日 09:18", note: "ZIP 包审核返修：品牌露出时间不足", current: false },
-                  { version: "v1", time: "7 月 29 日 20:06", note: "首次提交 ZIP，扫描与清单校验通过", current: false },
-                ].map((version) => (
-                  <div key={version.version} className="flex gap-3 px-5 py-4">
-                    <div
-                      className={cn(
-                        "mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-xs font-bold",
-                        version.current ? "bg-[#17664f] text-white" : "bg-[#edf1ef] text-[#596760]",
-                      )}
-                    >
-                      {version.version}
-                    </div>
-                    <div>
-                      <div className="flex items-center gap-2">
-                        <p className="text-sm font-semibold text-[#2c3d35]">{version.note}</p>
-                        {version.current && <Badge tone="success">当前版本</Badge>}
-                      </div>
-                      <p className="mt-1 text-xs text-[#7a8681]">{version.time} · 历史版本只读保留</p>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </section>
-          </div>
-
-          <aside className="space-y-5">
-            <section className={cn(cardClass, "p-5")}>
-              <div className="flex items-center justify-between">
-                <h3 className="font-bold text-[#1d2e27]">任务要求</h3>
-                <Badge tone="info">TASK-2398</Badge>
-              </div>
-              <dl className="mt-4 space-y-4 text-sm">
-                {[
-                  ["交付格式", ZIP_DELIVERY_FORMAT],
-                  ["ZIP 包内成果", "最终成片、创作源文件、素材与字体授权清单"],
-                  ["成片要求", "55–65 秒 · H.264 · 1080 × 1920"],
-                  ["最大返修", "2 次（当前 1/2）"],
-                  ["权利条款", "权利转让 v2.3"],
-                  ["保密条款", "NDA v3.1"],
-                ].map(([term, value]) => (
-                  <div key={term}>
-                    <dt className="text-xs font-medium text-[#78847f]">{term}</dt>
-                    <dd className="mt-1 font-semibold leading-5 text-[#35463e]">{value}</dd>
-                  </div>
-                ))}
-              </dl>
-            </section>
-            <section className="rounded-2xl border border-[#efd999] bg-[#fff9e9] p-5">
-              <div className="flex gap-3">
-                <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-[#8b5b09]" />
-                <div>
-                  <h3 className="font-bold text-[#65420b]">职责隔离提醒</h3>
-                  <p className="mt-1 text-sm leading-6 text-[#795716]">
-                    内容审核结论会影响账单生成，但你不能执行付款。付款必须由财务角色独立复核。
+                {!hasPermission("task.write") && (
+                  <p className="mt-3 rounded-lg bg-[#f4f6f5] px-3 py-2 text-xs leading-5 text-[#65726c]">
+                    内容审核人员不能决定续作或换人；该操作仅属于任务运营。
                   </p>
-                  <button
-                    type="button"
-                    className={cn(buttonStyles.secondary, "mt-3 border-[#e6cc87] bg-white/70")}
-                    onClick={() => deny("模拟执行付款", "WD-1084")}
-                  >
-                    <LockKeyhole className="h-4 w-4" />
-                    演示越权付款
-                  </button>
+                )}
+                {selectedUnit.accessStatus === "已收回" && (
+                  <div className="mt-3 flex gap-2 rounded-xl border border-[#efc1bd] bg-[#fff1f0] p-3">
+                    <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-[#a22a22]" />
+                    <p className="text-xs leading-5 text-[#8b302b]">
+                      原执行者的全部剧本正文访问已立即收回，仅保留提交、审核、申诉和结算记录。
+                    </p>
+                  </div>
+                )}
+              </section>
+
+              <section className={cn(cardClass, "overflow-hidden")}>
+                <div className="flex items-center justify-between border-b border-[#e4e9e6] px-4 py-3.5">
+                  <h3 className="text-sm font-bold text-[#1d2e27]">审计证据</h3>
+                  <Badge tone="neutral">{taskAuditRows.length + 2} 条</Badge>
                 </div>
-              </div>
-            </section>
-          </aside>
+                <div className="divide-y divide-[#edf0ee]">
+                  {[
+                    ...taskAuditRows.map((event) => ({
+                      title: event.action,
+                      detail: event.detail || event.result,
+                      time: formatDate(event.at, true),
+                    })),
+                    {
+                      title: "剧本访问",
+                      detail: `${selectedUnit.accessStatus} · Trace ${selectedTask.id.slice(-4).toUpperCase()}K2`,
+                      time: "7 月 28 日 14:20",
+                    },
+                    {
+                      title: "价格条件确认",
+                      detail: `正常 / 未过审 / 延期金额已固化`,
+                      time: "7 月 27 日 18:06",
+                    },
+                  ]
+                    .slice(0, 5)
+                    .map((event, index) => (
+                      <div key={`${event.title}-${index}`} className="px-4 py-3">
+                        <p className="text-xs font-semibold text-[#34463d]">{event.title}</p>
+                        <p className="mt-1 text-[11px] leading-4 text-[#75817c]">{event.detail}</p>
+                        <p className="mt-1 text-[10px] text-[#929c97]">{event.time}</p>
+                      </div>
+                    ))}
+                </div>
+              </section>
+            </aside>
+          </div>
         </div>
       </div>
     );
@@ -2283,13 +2867,210 @@ export function AdminPortal({
 
   function renderUsers() {
     if (!selectedCreator) return null;
+    const selectedOnboarding =
+      normalizedOnboardingApplications.find(
+        (application) => application.id === selectedOnboardingId,
+      ) ?? normalizedOnboardingApplications[0];
+    const onboardingStatus = selectedOnboarding
+      ? onboardingStatuses[selectedOnboarding.id] ?? selectedOnboarding.status
+      : "待审核";
+
+    const submitOnboardingDecision = (
+      decision: "已通过" | "补充材料" | "已拒绝",
+    ) => {
+      if (!selectedOnboarding) return;
+      attempt("onboarding.review", `新人入驻审核·${decision}`, selectedOnboarding.id, () => {
+        if (decision !== "已通过" && !onboardingReviewNote.trim()) {
+          setToast({
+            tone: "danger",
+            title: "请填写审核说明",
+            detail: decision === "补充材料" ? "请明确需补充的作品或授权材料。" : "拒绝时必须提供可理解原因与再次申请说明。",
+          });
+          return;
+        }
+        setOnboardingStatuses((current) => ({
+          ...current,
+          [selectedOnboarding.id]: decision,
+        }));
+        setToast({
+          tone: decision === "已通过" ? "success" : "info",
+          title: `入驻申请${decision}`,
+          detail:
+            decision === "已通过"
+              ? "已开放接单资格；KYC、地区与任务门槛仍会在申请时独立校验。"
+              : decision === "补充材料"
+                ? "申请仍保留，用户可追加作品 ZIP，历史材料不会被覆盖。"
+                : "已保存拒绝原因与再次申请时间；运营人员不能改写本结论。",
+        });
+        recordAudit(
+          `新人入驻审核·${decision}`,
+          selectedOnboarding.id,
+          "成功",
+          onboardingReviewNote || `works=${selectedOnboarding.works.length}`,
+        );
+        setOnboardingReviewNote("");
+      });
+    };
+
     return (
       <div className="space-y-6">
         <SectionHeader
           eyebrow="Trust profile"
           title="用户与星级管理"
-          description="星级由履约指标和规则版本计算。人工调整只能发起审批，不能直接写入结果。"
+          description="内容审核人员先审核新人提交的 1–3 个历史作品 ZIP；通过后才开放接单资格。星级调整仍需独立审批。"
         />
+
+        {selectedOnboarding && (
+          <section className={cn(cardClass, "overflow-hidden")}>
+            <div className="flex items-center justify-between border-b border-[#e4e9e6] px-5 py-4">
+              <div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <h3 className="font-bold text-[#1d2e27]">新人入驻作品审核</h3>
+                  <Badge tone="purple">1–3 个 ZIP</Badge>
+                  <Badge tone="neutral">本地 Mock</Badge>
+                </div>
+                <p className="mt-1 text-xs leading-5 text-[#75817c]">
+                  内容审核可通过、要求补充材料或拒绝；任务运营与账号风控无权批准入驻。
+                </p>
+              </div>
+              <Badge tone={getStatusTone(onboardingStatus)} dot>
+                {onboardingStatus}
+              </Badge>
+            </div>
+
+            <div className="grid min-w-[1080px] grid-cols-[290px_minmax(0,1fr)_330px] divide-x divide-[#e5eae7]">
+              <div className="max-h-[480px] overflow-y-auto">
+                {normalizedOnboardingApplications.map((application) => {
+                  const status = onboardingStatuses[application.id] ?? application.status;
+                  return (
+                    <button
+                      key={application.id}
+                      type="button"
+                      onClick={() => {
+                        setSelectedOnboardingId(application.id);
+                        setOnboardingReviewNote("");
+                      }}
+                      className={cn(
+                        "w-full border-b border-[#edf0ee] px-4 py-4 text-left outline-none transition hover:bg-[#f7faf8] focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#16765b]",
+                        selectedOnboarding.id === application.id && "bg-[#edf6f2]",
+                      )}
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <div>
+                          <p className="font-semibold text-[#293b33]">{application.applicantName}</p>
+                          <p className="mt-1 text-xs text-[#7a8681]">{application.id}</p>
+                        </div>
+                        <Badge tone={getStatusTone(status)}>{status}</Badge>
+                      </div>
+                      <p className="mt-2 text-xs text-[#64716b]">
+                        {application.region} · {application.works.length} 个作品
+                      </p>
+                      <p className="mt-1 text-[11px] text-[#8b9691]">
+                        {formatDate(application.submittedAt, true)}
+                      </p>
+                    </button>
+                  );
+                })}
+              </div>
+
+              <div className="min-w-0">
+                <div className="border-b border-[#e5eae7] px-5 py-4">
+                  <div className="flex items-center justify-between gap-4">
+                    <div>
+                      <h4 className="font-bold text-[#24362e]">{selectedOnboarding.applicantName}</h4>
+                      <p className="mt-1 text-xs text-[#76837d]">
+                        {selectedOnboarding.region} · 提交 {selectedOnboarding.works.length} 个历史作品
+                      </p>
+                    </div>
+                    <Badge tone="success">数量规则通过</Badge>
+                  </div>
+                </div>
+                <div className="divide-y divide-[#edf0ee]">
+                  {selectedOnboarding.works.map((work, index) => (
+                    <article key={work.id} className="px-5 py-4">
+                      <div className="flex gap-3">
+                        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#e9f2ee] text-[#25644e]">
+                          <Archive className="h-5 w-5" />
+                        </div>
+                        <div className="min-w-0 flex-1">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <p className="font-semibold text-[#2c3e36]">
+                              {index + 1}. {work.title}
+                            </p>
+                            <Badge tone="neutral">ZIP</Badge>
+                          </div>
+                          <p className="mt-1 text-xs leading-5 text-[#68756f]">{work.description}</p>
+                          <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-[#7c8882]">
+                            <span>{work.fileName}</span>
+                            <span>{work.size}</span>
+                            <span>SHA-256 {work.hash}</span>
+                          </div>
+                        </div>
+                        <Badge tone="success">Mock 扫描通过</Badge>
+                      </div>
+                    </article>
+                  ))}
+                </div>
+              </div>
+
+              <div className="p-5">
+                <div className="flex items-start gap-3">
+                  <BookOpenCheck className="mt-0.5 h-5 w-5 shrink-0 text-[#2d715b]" />
+                  <div>
+                    <h4 className="font-bold text-[#24362e]">准入结论</h4>
+                    <p className="mt-1 text-xs leading-5 text-[#74807b]">
+                      仅判断是否具备入驻作品质量，不修改 KYC 或风险结论。
+                    </p>
+                  </div>
+                </div>
+                <Field label="审核说明" hint="补充材料或拒绝时必填。">
+                  <textarea
+                    value={onboardingReviewNote}
+                    onChange={(event) => setOnboardingReviewNote(event.target.value)}
+                    className={cn(inputClass, "mt-4 min-h-28 resize-none py-3 leading-5")}
+                    placeholder="填写作品质量意见、需补充材料或拒绝原因"
+                  />
+                </Field>
+                <div className="mt-4 grid gap-2">
+                  <button
+                    type="button"
+                    className={buttonStyles.primary}
+                    onClick={() => submitOnboardingDecision("已通过")}
+                  >
+                    {hasPermission("onboarding.review") ? (
+                      <CheckCircle2 className="h-4 w-4" />
+                    ) : (
+                      <LockKeyhole className="h-4 w-4" />
+                    )}
+                    通过入驻
+                  </button>
+                  <button
+                    type="button"
+                    className={buttonStyles.secondary}
+                    onClick={() => submitOnboardingDecision("补充材料")}
+                  >
+                    <RefreshCcw className="h-4 w-4" />
+                    要求补充材料
+                  </button>
+                  <button
+                    type="button"
+                    className={buttonStyles.warning}
+                    onClick={() => submitOnboardingDecision("已拒绝")}
+                  >
+                    <XCircle className="h-4 w-4" />
+                    拒绝入驻
+                  </button>
+                </div>
+                {!hasPermission("onboarding.review") && (
+                  <p className="mt-3 rounded-lg bg-[#f4f6f5] px-3 py-2 text-xs leading-5 text-[#65726c]">
+                    当前角色仅可查看材料，尝试提交会被 RBAC 拦截并写入审计日志。
+                  </p>
+                )}
+              </div>
+            </div>
+          </section>
+        )}
+
         <div className="grid gap-5 xl:grid-cols-[minmax(0,.72fr)_minmax(380px,1.28fr)]">
           <section className={cn(cardClass, "overflow-hidden")}>
             <div className="border-b border-[#e5e9e7] p-4">
@@ -3161,24 +3942,85 @@ export function AdminPortal({
     );
   }
 
+  const updateTaskBatchDraft = (batchId: string, patch: Partial<TaskBatchDraft>) => {
+    setTaskForm((current) => ({
+      ...current,
+      batches: current.batches.map((batch) =>
+        batch.id === batchId ? { ...batch, ...patch } : batch,
+      ),
+    }));
+  };
+
+  const addTaskBatchDraft = () => {
+    setTaskForm((current) => {
+      const index = current.batches.length;
+      const batchNumber = index + 1;
+      return {
+        ...current,
+        batches: [
+          ...current.batches,
+          {
+            id: `batch-${batchNumber}`,
+            label: `第 ${batchNumber} 卡`,
+            episodeRange: `第 ${index * 10 + 1}–${batchNumber * 10} 集`,
+            script: "",
+            normalPrice: current.batches[index - 1]?.normalPrice ?? "680",
+            maxRevisions: current.batches[index - 1]?.maxRevisions ?? "2",
+            overdueAmount: current.batches[index - 1]?.overdueAmount ?? "540",
+            rejectedAmount: current.batches[index - 1]?.rejectedAmount ?? "200",
+            deadline: current.deliveryAt,
+          },
+        ],
+      };
+    });
+  };
+
   const submitTaskPreview = () => {
     if (!taskForm.title.trim() || !taskForm.summary.trim() || !taskForm.fullBrief.trim()) {
-      setTaskFormError("请填写标题、公开摘要与完整剧本后再预览；原创与二创任务都不能省略剧本。");
+      setTaskFormError("请填写任务标题、公开摘要与项目通用要求后再预览。");
       return;
     }
     if (new Date(taskForm.applicationDeadline) >= new Date(taskForm.deliveryAt)) {
       setTaskFormError("交付时间必须晚于申请截止时间。");
       return;
     }
+    if (!taskForm.batches.length) {
+      setTaskFormError("至少需要配置一卡剧本。");
+      return;
+    }
+    const invalidBatch = taskForm.batches.find(
+      (batch) =>
+        !batch.script.trim() ||
+        !batch.episodeRange.trim() ||
+        Number(batch.normalPrice) <= 0 ||
+        Number(batch.overdueAmount) < 0 ||
+        Number(batch.rejectedAmount) < 0 ||
+        Number(batch.maxRevisions) < 0 ||
+        !batch.deadline,
+    );
+    if (invalidBatch) {
+      setTaskFormError(
+        `请补全${invalidBatch.label}的剧本、集数、截止时间与全部结算金额。`,
+      );
+      return;
+    }
     setTaskFormError("");
-    setTaskForm((current) => ({ ...current, format: ZIP_DELIVERY_FORMAT }));
+    setTaskForm((current) => ({
+      ...current,
+      format: ZIP_DELIVERY_FORMAT,
+      reward: current.batches[0]?.normalPrice ?? current.reward,
+      maxRevisions: current.batches[0]?.maxRevisions ?? current.maxRevisions,
+    }));
     setTaskPublishAcknowledged(false);
     setTaskDialog("preview");
   };
 
   const publishTask = () => {
-    if (!taskForm.fullBrief.trim()) {
-      setTaskFormError("发布已拦截：完整剧本为必填内容。");
+    if (
+      !taskForm.fullBrief.trim() ||
+      taskForm.batches.some((batch) => !batch.script.trim())
+    ) {
+      setTaskFormError("发布已拦截：项目要求与每一卡剧本均为必填内容。");
       setTaskDialog("form");
       return;
     }
@@ -3214,47 +4056,84 @@ export function AdminPortal({
       deliveryAt: new Date(taskForm.deliveryAt).toISOString(),
       applicants: 0,
       minStars: Number(taskForm.minStars),
-      maxRevisions: Number(taskForm.maxRevisions),
+      maxRevisions: Math.max(
+        ...taskForm.batches.map((batch) => Number(batch.maxRevisions)),
+      ),
       format: ZIP_DELIVERY_FORMAT,
     };
     setTaskRows((current) =>
       editingTaskId ? current.map((item) => (item.id === editingTaskId ? task : item)) : [task, ...current],
     );
+    setProductionPlans((current) => ({
+      ...current,
+      [task.id]: taskForm.batches.map((batch) => ({
+        id: batch.id,
+        label: batch.label,
+        episodeRange: batch.episodeRange,
+        script: batch.script,
+        status: "待放行",
+        scriptStatus: "已预录",
+        normalPrice: Number(batch.normalPrice),
+        rejectedPrice: Number(batch.rejectedAmount),
+        delayedPrice: Number(batch.overdueAmount),
+        deadline: new Date(batch.deadline).toISOString(),
+        reviewStatus: "待审核",
+        accessStatus: "未开放",
+        versions: [],
+      })),
+    }));
+    setScriptEntryModes((current) => ({ ...current, [task.id]: "preload_all" }));
+    setSelectedWorkflowTaskId(task.id);
     setTaskDialog(null);
     setToast({
       tone: "success",
       title: editingTaskId ? "任务更新已提交审核" : "任务已提交发布审核",
-      detail: "本地状态已更新，未连接生产发布系统。",
+      detail: `${taskForm.batches.length} 卡剧本与结算规则已保存。`,
     });
     recordAudit(
       editingTaskId ? "编辑并提交任务" : "创建并提交任务",
       task.id,
       "成功",
-      `Mock publish review · SCRIPT_REQUIRED · ${ZIP_DELIVERY_FORMAT}`,
+      `Mock publish review · ALL_SCRIPTS_PRELOADED · ${taskForm.batches.length} batches`,
     );
   };
 
   const submitReview = () => {
     if (!reviewAction) return;
+    const reviewTarget = activeReviewTarget
+      ? `${activeReviewTarget.taskId}:${activeReviewTarget.unitId}`
+      : "SUB-2041";
+    const activeUnitReviewStatus = activeReviewTarget
+      ? productionPlans[activeReviewTarget.taskId]?.find(
+          (unit) => unit.id === activeReviewTarget.unitId,
+        )?.reviewStatus ?? "待审核"
+      : reviewOutcome;
     if (!hasPermission("review.decide")) {
       deny(
         `内容审核·${reviewAction}`,
-        "SUB-2041",
+        reviewTarget,
         mockFlags.permissionDenied === true
           ? "MOCK_FORCED_PERMISSION_DENIED"
           : "RBAC policy denied after role change",
       );
       setReviewAction(null);
+      setActiveReviewTarget(null);
       return;
     }
-    if (reviewOutcome !== "待审核") {
+    if (["已通过", "已拒绝"].includes(activeUnitReviewStatus)) {
       setReviewAction(null);
+      setActiveReviewTarget(null);
       setToast({
         tone: "info",
         title: "重复审核已拦截",
-        detail: `当前结论为“${reviewOutcome}”，不会覆盖既有版本时间线。`,
+        detail: `当前结论为“${activeUnitReviewStatus}”，不会覆盖既有版本时间线。`,
       });
-      recordAudit(`重复内容审核·${reviewAction}`, "SUB-2041", "幂等拦截", `existing=${reviewOutcome}`);
+      recordAudit(
+        `重复内容审核·${reviewAction}`,
+        reviewTarget,
+        "幂等拦截",
+        `existing=${activeUnitReviewStatus}`,
+      );
       return;
     }
     if (reviewAction === "approve" && !reviewForm.score) {
@@ -3270,8 +4149,15 @@ export function AdminPortal({
       return;
     }
     const labels = { approve: "已通过", revise: "返修中", reject: "已拒绝" };
+    if (activeReviewTarget) {
+      updateProductionUnit(activeReviewTarget.taskId, activeReviewTarget.unitId, {
+        reviewStatus: labels[reviewAction] as ProductionUnit["reviewStatus"],
+        status: labels[reviewAction],
+      });
+    }
     setReviewOutcome(labels[reviewAction]);
     setReviewAction(null);
+    setActiveReviewTarget(null);
     setToast({
       tone: reviewAction === "approve" ? "success" : "info",
       title: `审核结论：${labels[reviewAction]}`,
@@ -3280,7 +4166,12 @@ export function AdminPortal({
           ? "已生成待生效 Mock 账单，申诉期结束前不可提现。"
           : "已保存结构化原因与审核时间线。",
     });
-    recordAudit(`内容审核·${labels[reviewAction]}`, "SUB-2041", "成功", reviewForm.reason || `score=${reviewForm.score}`);
+    recordAudit(
+      `内容审核·${labels[reviewAction]}`,
+      reviewTarget,
+      "成功",
+      reviewForm.reason || `score=${reviewForm.score}`,
+    );
   };
 
   const confirmPayment = () => {
@@ -3539,13 +4430,13 @@ export function AdminPortal({
 
       <Modal
         open={taskDialog !== null}
-        title={taskDialog === "preview" ? "发布前完整预览" : editingTaskId ? "编辑任务" : "创建任务"}
+        title={taskDialog === "preview" ? "发布前完整预览" : editingTaskId ? "编辑剧本项目" : "创建剧本项目"}
         description={
           taskDialog === "preview"
-            ? "再次核对公开信息、完整剧本、ZIP-only 交付、时间、权限和条款版本。"
-            : "原创与二创均必须录入完整剧本；创作者最终只提交一个 ZIP 压缩包。"
+            ? "核对任务信息、全部卡次剧本和结算规则后提交。"
+            : "一次配置全部剧本，并为每一卡单独设置价格、返修和异常结算。"
         }
-        width="max-w-4xl"
+        width="max-w-6xl"
         onClose={() => setTaskDialog(null)}
         footer={
           taskDialog === "preview" ? (
@@ -3588,10 +4479,18 @@ export function AdminPortal({
               <p className="mt-2 text-sm leading-6 text-[#5f6d67]">{taskForm.summary}</p>
               <div className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-4">
                 {[
-                  ["报酬", formatMoney(Number(taskForm.reward))],
+                  [
+                    "正常结算总额",
+                    formatMoney(
+                      taskForm.batches.reduce(
+                        (sum, batch) => sum + Number(batch.normalPrice || 0),
+                        0,
+                      ),
+                    ),
+                  ],
                   ["申请截止", formatDate(taskForm.applicationDeadline, true)],
                   ["交付时间", formatDate(taskForm.deliveryAt, true)],
-                  ["最大返修", `${taskForm.maxRevisions} 次`],
+                  ["生产卡次", `${taskForm.batches.length} 卡`],
                 ].map(([label, value]) => (
                   <div key={label} className="rounded-xl bg-white p-3">
                     <p className="text-[11px] text-[#7a8681]">{label}</p>
@@ -3602,11 +4501,52 @@ export function AdminPortal({
             </div>
             <div>
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <p className="text-xs font-bold uppercase tracking-[0.1em] text-[#6a7771]">完整剧本（发布必填）</p>
-                <Badge tone="success">已包含剧本</Badge>
+                <p className="text-xs font-bold uppercase tracking-[0.1em] text-[#6a7771]">
+                  项目通用要求
+                </p>
+                <Badge tone="success">已配置</Badge>
               </div>
               <div className="mt-2 whitespace-pre-wrap rounded-xl border border-[#e0e5e2] bg-white p-4 text-sm leading-7 text-[#405048]">
                 {taskForm.fullBrief}
+              </div>
+            </div>
+            <div>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="text-xs font-bold uppercase tracking-[0.1em] text-[#6a7771]">
+                  全部卡次配置
+                </p>
+                <Badge tone="neutral">{taskForm.batches.length} 卡剧本已录入</Badge>
+              </div>
+              <div className="mt-2 overflow-x-auto rounded-xl border border-[#e0e5e2]">
+                <table className="w-full min-w-[760px] text-left text-xs">
+                  <thead className="bg-[#f7faf8] text-[#718078]">
+                    <tr>
+                      <th className="px-4 py-3">卡次</th>
+                      <th className="px-3 py-3">正常价格</th>
+                      <th className="px-3 py-3">返修</th>
+                      <th className="px-3 py-3">逾期结算</th>
+                      <th className="px-3 py-3">驳回结算</th>
+                      <th className="px-4 py-3">剧本</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[#edf0ee]">
+                    {taskForm.batches.map((batch) => (
+                      <tr key={batch.id}>
+                        <td className="px-4 py-3">
+                          <p className="font-bold text-[#31443a]">{batch.label}</p>
+                          <p className="mt-0.5 text-[#829089]">{batch.episodeRange}</p>
+                        </td>
+                        <td className="px-3 py-3 font-semibold">{formatMoney(Number(batch.normalPrice))}</td>
+                        <td className="px-3 py-3">{batch.maxRevisions} 次</td>
+                        <td className="px-3 py-3">{formatMoney(Number(batch.overdueAmount))}</td>
+                        <td className="px-3 py-3">{formatMoney(Number(batch.rejectedAmount))}</td>
+                        <td className="px-4 py-3">
+                          <Badge tone="success">{batch.script.trim().length} 字</Badge>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
               </div>
             </div>
             <div className="grid gap-3 sm:grid-cols-2">
@@ -3625,7 +4565,7 @@ export function AdminPortal({
             <div className="flex gap-3 rounded-xl border border-[#efd999] bg-[#fff9e9] p-4 text-sm text-[#755312]">
               <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0" />
               <span>
-                发布会进入“待发布审核”，不会直接公开。系统将固化完整剧本、ZIP-only 交付规则、条款版本与操作者，并写入审计日志。
+                发布会进入“待发布审核”，不会直接公开。系统将固化每一卡的剧本、结算条件与条款版本。
               </span>
             </div>
             <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-[#c8d9d2] bg-[#f2f8f5] p-4 text-sm text-[#315447]">
@@ -3637,7 +4577,7 @@ export function AdminPortal({
               />
               <span>
                 <strong className="block text-[#173f32]">发布确认</strong>
-                我确认该原创 / 二创任务已录入完整剧本，并且要求创作者只提交一个 ZIP 压缩包；ZIP 内文件清单将供审核台 Mock 解包预览。
+                我确认全部卡次剧本、正常价格、返修次数、逾期金额和驳回结算均已核对。
               </span>
             </label>
           </div>
@@ -3646,81 +4586,60 @@ export function AdminPortal({
             <div className="flex gap-3 rounded-xl border border-[#c8d9d2] bg-[#f2f8f5] p-4 text-sm leading-6 text-[#315447]">
               <BookOpenCheck className="mt-0.5 h-5 w-5 shrink-0 text-[#17664f]" />
               <span>
-                <strong className="text-[#173f32]">统一发布规则：</strong>
-                平台只发布包含完整剧本的创作任务。原创题材与剧本二创均适用；唯一交付载体为单个 ZIP 压缩包。
+                <strong className="text-[#173f32]">一次配完，分卡执行：</strong>
+                创建时录入全部卡次剧本和结算条件，发布后仍按每一卡独立分配、审核与结算。
               </span>
             </div>
             <div className="grid gap-4 sm:grid-cols-2">
-              <Field label="任务标题" required>
+              <Field label="剧本项目标题" required>
                 <input
                   className={inputClass}
                   value={taskForm.title}
                   onChange={(event) => setTaskForm((current) => ({ ...current, title: event.target.value }))}
-                  placeholder="例如：城市味觉纪录片短片"
+                  placeholder="例如：都市情感短剧《逆光而行》"
                 />
               </Field>
-              <Field label="任务类型" required>
+              <Field label="剧本类型" required>
                 <select
                   className={inputClass}
                   value={taskForm.taskType}
                   onChange={(event) => setTaskForm((current) => ({ ...current, taskType: event.target.value }))}
                 >
-                  <option>视频设计</option>
-                  <option>动态海报</option>
-                  <option>品牌视觉</option>
-                  <option>插画设计</option>
+                  <option>短剧剧本</option>
+                  <option>系列剧本</option>
+                  <option>品牌剧情脚本</option>
                 </select>
               </Field>
             </div>
-            <Field label="公开摘要" required hint="任务池只展示这部分内容，不得包含完整剧本或保密细节。">
+            <Field label="项目公开摘要" required hint="任务池只展示这部分内容，不得包含剧本正文或保密细节。">
               <textarea
                 className={cn(inputClass, "min-h-24 resize-y py-3")}
                 value={taskForm.summary}
                 onChange={(event) => setTaskForm((current) => ({ ...current, summary: event.target.value }))}
-                placeholder="向创作者说明公开背景、目标和大致交付物。"
+                placeholder="说明题材、总集数、试稿范围和生产节奏。"
               />
             </Field>
             <Field
-              label="完整剧本"
+              label="项目通用要求"
               required
-              hint="原创与二创任务均必填；仅向已领取且权限有效的创作者开放在线查看。"
+              hint="填写全项目统一的创作方向、审核标准和禁止事项。"
             >
               <textarea
-                className={cn(inputClass, "min-h-40 resize-y py-3")}
+                className={cn(inputClass, "min-h-28 resize-y py-3")}
                 value={taskForm.fullBrief}
                 onChange={(event) => setTaskForm((current) => ({ ...current, fullBrief: event.target.value }))}
-                placeholder="填写完整剧情、分镜、文案、创作要求、审核要点和禁止事项……"
+                placeholder="例如：整体风格、人物设定、画面与音频规范、审核红线……"
               />
             </Field>
-            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-              <Field label="原创 / 二创" required>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Field label="创作方式" required>
                 <select
                   className={inputClass}
                   value={taskForm.contentType}
                   onChange={(event) => setTaskForm((current) => ({ ...current, contentType: event.target.value }))}
                 >
-                  <option>原创题材</option>
-                  <option>剧本二创</option>
-                </select>
-              </Field>
-              <Field label="报酬（USDC）" required>
-                <input
-                  type="number"
-                  min="1"
-                  className={inputClass}
-                  value={taskForm.reward}
-                  onChange={(event) => setTaskForm((current) => ({ ...current, reward: event.target.value }))}
-                />
-              </Field>
-              <Field label="最大返修次数" required>
-                <select
-                  className={inputClass}
-                  value={taskForm.maxRevisions}
-                  onChange={(event) => setTaskForm((current) => ({ ...current, maxRevisions: event.target.value }))}
-                >
-                  <option>1</option>
-                  <option>2</option>
-                  <option>3</option>
+                  <option>原创剧本</option>
+                  <option>授权改编剧本</option>
                 </select>
               </Field>
               <Field label="最低星级" required>
@@ -3756,6 +4675,197 @@ export function AdminPortal({
                 />
               </Field>
             </div>
+
+            <section className="overflow-hidden rounded-2xl border border-[#dce3df]">
+              <div className="flex flex-col gap-3 border-b border-[#e4e9e6] bg-[#f8faf9] px-4 py-4 sm:flex-row sm:items-center sm:justify-between">
+                <div>
+                  <h3 className="font-bold text-[#24362e]">全部剧本与卡次结算</h3>
+                  <p className="mt-1 text-xs text-[#74807b]">
+                    每一卡独立设置正常价格、返修次数、逾期金额和驳回结算。
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  className={cn(buttonStyles.secondary, "min-h-10")}
+                  onClick={addTaskBatchDraft}
+                >
+                  <Plus className="h-4 w-4" />
+                  增加一卡
+                </button>
+              </div>
+              <div className="divide-y divide-[#e8ecea]">
+                {taskForm.batches.map((batch, batchIndex) => (
+                  <details key={batch.id} className="group" open={batchIndex === 0 ? true : undefined}>
+                    <summary className="flex cursor-pointer list-none flex-col gap-3 px-4 py-4 transition hover:bg-[#fafcfb] sm:flex-row sm:items-center">
+                      <div className="flex min-w-0 flex-1 items-center gap-3">
+                        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#e7f2ed] text-xs font-bold text-[#176049]">
+                          {batchIndex + 1}
+                        </span>
+                        <div className="min-w-0">
+                          <p className="font-bold text-[#2a3d34]">
+                            {batch.label} · {batch.episodeRange}
+                          </p>
+                          <p className="mt-1 text-xs text-[#7a8681]">
+                            剧本 {batch.script.trim().length} 字 · 返修 {batch.maxRevisions} 次
+                          </p>
+                        </div>
+                      </div>
+                      <div className="grid grid-cols-3 gap-4 text-xs sm:min-w-[360px]">
+                        <div>
+                          <span className="block text-[#89948f]">正常</span>
+                          <strong className="mt-0.5 block text-[#34463d]">
+                            {formatMoney(Number(batch.normalPrice || 0))}
+                          </strong>
+                        </div>
+                        <div>
+                          <span className="block text-[#89948f]">逾期</span>
+                          <strong className="mt-0.5 block text-[#34463d]">
+                            {formatMoney(Number(batch.overdueAmount || 0))}
+                          </strong>
+                        </div>
+                        <div>
+                          <span className="block text-[#89948f]">驳回</span>
+                          <strong className="mt-0.5 block text-[#34463d]">
+                            {formatMoney(Number(batch.rejectedAmount || 0))}
+                          </strong>
+                        </div>
+                      </div>
+                    </summary>
+                    <div className="border-t border-[#edf0ee] bg-[#fcfdfc] px-4 pb-5 pt-4">
+                      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                        <Field label="卡次名称" required>
+                          <input
+                            className={inputClass}
+                            value={batch.label}
+                            onChange={(event) =>
+                              updateTaskBatchDraft(batch.id, { label: event.target.value })
+                            }
+                          />
+                        </Field>
+                        <Field label="集数范围" required>
+                          <input
+                            className={inputClass}
+                            value={batch.episodeRange}
+                            onChange={(event) =>
+                              updateTaskBatchDraft(batch.id, {
+                                episodeRange: event.target.value,
+                              })
+                            }
+                          />
+                        </Field>
+                        <Field label="正常价格（USDC）" required>
+                          <input
+                            type="number"
+                            min="1"
+                            className={inputClass}
+                            value={batch.normalPrice}
+                            onChange={(event) =>
+                              updateTaskBatchDraft(batch.id, {
+                                normalPrice: event.target.value,
+                              })
+                            }
+                          />
+                        </Field>
+                        <Field label="返修次数" required>
+                          <select
+                            className={inputClass}
+                            value={batch.maxRevisions}
+                            onChange={(event) =>
+                              updateTaskBatchDraft(batch.id, {
+                                maxRevisions: event.target.value,
+                              })
+                            }
+                          >
+                            <option value="0">0 次</option>
+                            <option value="1">1 次</option>
+                            <option value="2">2 次</option>
+                            <option value="3">3 次</option>
+                            <option value="4">4 次</option>
+                          </select>
+                        </Field>
+                        <Field label="逾期结算金额（USDC）" required>
+                          <input
+                            type="number"
+                            min="0"
+                            className={inputClass}
+                            value={batch.overdueAmount}
+                            onChange={(event) =>
+                              updateTaskBatchDraft(batch.id, {
+                                overdueAmount: event.target.value,
+                              })
+                            }
+                          />
+                        </Field>
+                        <Field label="驳回结算金额（USDC）" required>
+                          <input
+                            type="number"
+                            min="0"
+                            className={inputClass}
+                            value={batch.rejectedAmount}
+                            onChange={(event) =>
+                              updateTaskBatchDraft(batch.id, {
+                                rejectedAmount: event.target.value,
+                              })
+                            }
+                          />
+                        </Field>
+                        <div className="sm:col-span-2">
+                          <Field label="本卡截止时间" required>
+                            <input
+                              type="datetime-local"
+                              className={inputClass}
+                              value={batch.deadline}
+                              onChange={(event) =>
+                                updateTaskBatchDraft(batch.id, {
+                                  deadline: event.target.value,
+                                })
+                              }
+                            />
+                          </Field>
+                        </div>
+                      </div>
+                      <div className="mt-4">
+                        <Field
+                          label={`${batch.label}完整剧本`}
+                          required
+                          hint="仅在该卡分配给创作者后开放，其他卡剧本保持不可见。"
+                        >
+                          <textarea
+                            className={cn(inputClass, "min-h-36 resize-y py-3")}
+                            value={batch.script}
+                            onChange={(event) =>
+                              updateTaskBatchDraft(batch.id, {
+                                script: event.target.value,
+                              })
+                            }
+                            placeholder={`粘贴${batch.episodeRange}的完整剧本内容……`}
+                          />
+                        </Field>
+                      </div>
+                      {taskForm.batches.length > 1 && (
+                        <div className="mt-4 flex justify-end">
+                          <button
+                            type="button"
+                            className={cn(buttonStyles.quiet, "min-h-10 text-[#a33a33]")}
+                            onClick={() =>
+                              setTaskForm((current) => ({
+                                ...current,
+                                batches: current.batches.filter(
+                                  (candidate) => candidate.id !== batch.id,
+                                ),
+                              }))
+                            }
+                          >
+                            移除此卡
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  </details>
+                ))}
+              </div>
+            </section>
+
             <div className="grid gap-4 sm:grid-cols-2">
               <Field label="交付格式" required>
                 <div className="flex min-h-11 items-center justify-between gap-3 rounded-xl border border-[#cbd8d2] bg-[#f4f8f6] px-3.5 text-sm font-semibold text-[#234b3c]">
@@ -3805,208 +4915,25 @@ export function AdminPortal({
       </Modal>
 
       <Modal
-        open={Boolean(cancelTaskId)}
-        title="确认取消任务"
-        description="取消会使未接受的邀请和申请立即失效，此操作将写入审计日志。"
-        onClose={() => setCancelTaskId(null)}
-        footer={
-          <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-            <button type="button" className={buttonStyles.secondary} onClick={() => setCancelTaskId(null)}>
-              保留任务
-            </button>
-            <button
-              type="button"
-              className={buttonStyles.danger}
-              disabled={!cancelReason.trim()}
-              onClick={() => {
-                if (!cancelTaskId) return;
-                if (!hasPermission("task.write")) {
-                  deny(
-                    "取消任务",
-                    cancelTaskId,
-                    mockFlags.permissionDenied === true
-                      ? "MOCK_FORCED_PERMISSION_DENIED"
-                      : "RBAC policy denied after role change",
-                  );
-                  setCancelTaskId(null);
-                  return;
-                }
-                const currentTask = taskRows.find((task) => task.id === cancelTaskId);
-                if (!currentTask || !cancellableTaskStatuses.has(currentTask.status)) {
-                  setCancelTaskId(null);
-                  setToast({
-                    tone: "danger",
-                    title: "任务状态已变化，取消被拒绝",
-                    detail: currentTask
-                      ? `当前状态为“${currentTask.status}”，请进入异常处置流程。`
-                      : "任务记录已不存在。",
-                  });
-                  recordAudit(
-                    "取消任务",
-                    cancelTaskId,
-                    "拒绝",
-                    currentTask ? `STATUS_NOT_CANCELLABLE:${currentTask.status}` : "TASK_NOT_FOUND",
-                  );
-                  return;
-                }
-                setTaskRows((current) =>
-                  current.map((task) => (task.id === cancelTaskId ? { ...task, status: "已取消" } : task)),
-                );
-                recordAudit("取消任务", cancelTaskId, "成功", cancelReason);
-                setCancelTaskId(null);
-                setToast({ tone: "success", title: "任务已取消", detail: "关联邀请与申请已在本地 Mock 状态中失效。" });
-              }}
-            >
-              <Ban className="h-4 w-4" />
-              确认取消
-            </button>
-          </div>
-        }
-      >
-        <div className="space-y-4">
-          <div className="flex gap-3 rounded-xl border border-[#efc1bd] bg-[#fff1f0] p-4 text-sm text-[#8f2b25]">
-            <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0" />
-            <p>任务取消后不可恢复；已提交或结算中的任务应进入异常流程，而不是直接取消。</p>
-          </div>
-          <Field label="取消原因" required>
-            <textarea
-              className={cn(inputClass, "min-h-24 py-3")}
-              value={cancelReason}
-              onChange={(event) => setCancelReason(event.target.value)}
-              placeholder="填写面向审计与申请者的明确原因"
-            />
-          </Field>
-        </div>
-      </Modal>
-
-      <Modal
-        open={Boolean(candidateConfirm)}
-        title="确认唯一选定执行者"
-        description="公开任务只能选定一人；确认后其他申请者立即变为“未入选”。"
-        onClose={() => setCandidateConfirm(null)}
-        footer={
-          <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-            <button type="button" className={buttonStyles.secondary} onClick={() => setCandidateConfirm(null)}>
-              返回比较
-            </button>
-            <button
-              type="button"
-              className={buttonStyles.primary}
-              onClick={() => {
-                if (!candidateConfirm || selectedAssignee) return;
-                if (!hasPermission("candidate.assign")) {
-                  deny(
-                    "选定执行者",
-                    candidateConfirm.id,
-                    mockFlags.permissionDenied === true
-                      ? "MOCK_FORCED_PERMISSION_DENIED"
-                      : "RBAC policy denied after role change",
-                  );
-                  setCandidateConfirm(null);
-                  return;
-                }
-                const application = normalizedApplications.find(
-                  (item) =>
-                    item.id === candidateConfirm.applicationId &&
-                    item.taskId === candidateConfirm.taskId &&
-                    item.creatorId === candidateConfirm.id &&
-                    item.status === "pending",
-                );
-                const task = taskRows.find((item) => item.id === candidateConfirm.taskId);
-                const currentCreator = normalizedCreators.find((item) => item.id === candidateConfirm.id);
-                if (!application || !task || !currentCreator) {
-                  setCandidateConfirm(null);
-                  setToast({
-                    tone: "danger",
-                    title: "候选资格已失效",
-                    detail: "申请记录不存在或已不再处于 pending，未分配任务。",
-                  });
-                  recordAudit(
-                    "选定唯一执行者",
-                    candidateConfirm.taskId,
-                    "拒绝",
-                    `application=${candidateConfirm.applicationId}; APPLICATION_NOT_PENDING`,
-                  );
-                  return;
-                }
-                const reasons = candidateEligibilityReasons(currentCreator, task);
-                if (reasons.length) {
-                  setCandidateConfirm(null);
-                  setToast({
-                    tone: "danger",
-                    title: "候选资格复核未通过",
-                    detail: reasons.join("；"),
-                  });
-                  recordAudit(
-                    "选定唯一执行者",
-                    candidateConfirm.taskId,
-                    "拒绝",
-                    `assignee=${candidateConfirm.id}; ${reasons.join("; ")}`,
-                  );
-                  return;
-                }
-                setSelectedAssignee(candidateConfirm.id);
-                setTaskRows((current) =>
-                  current.map((item) =>
-                    item.id === candidateConfirm.taskId
-                      ? { ...item, assignedTo: candidateConfirm.id, status: "已分配" }
-                      : item,
-                  ),
-                );
-                recordAudit(
-                  "选定唯一执行者",
-                  candidateConfirm.taskId,
-                  "成功",
-                  `application=${application.id}; assignee=${candidateConfirm.id}`,
-                );
-                setCandidateConfirm(null);
-                setToast({
-                  tone: "success",
-                  title: `${candidateConfirm.name} 已获得任务`,
-                  detail: "其他申请者已标记未入选，任务进入创作中。",
-                });
-              }}
-            >
-              <UserCheck className="h-4 w-4" />
-              确认选定
-            </button>
-          </div>
-        }
-      >
-        {candidateConfirm && (
-          <div className="space-y-4">
-            <div className="rounded-xl border border-[#dce3df] bg-[#f7faf8] p-4">
-              <div className="flex items-center gap-3">
-                <div className="flex h-11 w-11 items-center justify-center rounded-full bg-[#dfe9e4] font-bold text-[#315347]">
-                  {candidateConfirm.name.slice(0, 1)}
-                </div>
-                <div>
-                  <p className="font-bold text-[#25372f]">{candidateConfirm.name}</p>
-                  <p className="mt-1 text-xs text-[#708079]">
-                    {candidateConfirm.id} · 申请单 {candidateConfirm.applicationId} · {candidateConfirm.stars} 星 · 完成{" "}
-                    {candidateConfirm.completed} 项
-                  </p>
-                </div>
-              </div>
-            </div>
-            <div className="flex gap-3 rounded-xl border border-[#efd999] bg-[#fff9e9] p-4 text-sm text-[#755312]">
-              <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0" />
-              这会结束选人流程。若需变更执行者，必须走取消 / 异常重新分配流程并留下审计证据。
-            </div>
-          </div>
-        )}
-      </Modal>
-
-      <Modal
         open={Boolean(reviewAction)}
         title={
           reviewAction === "approve" ? "确认审核通过" : reviewAction === "revise" ? "要求作品返修" : "拒绝作品"
         }
         description="审核结论一经提交将进入版本时间线，不会覆盖历史版本。"
-        onClose={() => setReviewAction(null)}
+        onClose={() => {
+          setReviewAction(null);
+          setActiveReviewTarget(null);
+        }}
         footer={
           <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-            <button type="button" className={buttonStyles.secondary} onClick={() => setReviewAction(null)}>
+            <button
+              type="button"
+              className={buttonStyles.secondary}
+              onClick={() => {
+                setReviewAction(null);
+                setActiveReviewTarget(null);
+              }}
+            >
               取消
             </button>
             <button

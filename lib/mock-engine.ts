@@ -14,10 +14,19 @@ import {
   type Balance,
   type Bill,
   type ComplianceSnapshot,
+  type ContinuationDecision,
+  type CreationProject,
   type Creator,
+  type CreatorOnboardingApplication,
   type Invitation,
   type MockFile,
+  type OnboardingReviewDecision,
   type Permission,
+  type ProductionSettlementOutcome,
+  type ProductionSubmissionVersion,
+  type ProductionUnit,
+  type ProductionUnitBill,
+  type ProductionUnitReview,
   type Role,
   type SubmissionVersion,
   type Task,
@@ -461,6 +470,841 @@ export function selectApplicant(
     ...task,
     status: "assigned",
     assignedCreatorId: userId,
+  });
+}
+
+export type ProductionSubmissionFailure =
+  | "NOT_ASSIGNED_CREATOR"
+  | "UNIT_NOT_SUBMITTABLE"
+  | "REVISION_LIMIT_REACHED"
+  | "INVALID_FILE_TYPE"
+  | "DUPLICATE_FILE"
+  | "FILE_SCAN_NOT_CLEAN";
+
+export interface SubmitProductionUnitInput {
+  unit: ProductionUnit;
+  versions: readonly ProductionSubmissionVersion[];
+  creatorId: string;
+  file: MockFile;
+  note: string;
+  submittedAt: string;
+  versionId?: string;
+}
+
+export interface ProductionSubmissionState {
+  unit: ProductionUnit;
+  versions: readonly ProductionSubmissionVersion[];
+  appendedVersion: ProductionSubmissionVersion;
+}
+
+/**
+ * A trial or ten-episode batch is submitted as one ZIP and receives one
+ * immutable version timeline. Individual episodes are never separate
+ * submissions.
+ */
+export function submitProductionUnitZip(
+  input: SubmitProductionUnitInput,
+): EngineResult<ProductionSubmissionState, ProductionSubmissionFailure> {
+  if (input.unit.assignedCreatorId !== input.creatorId) {
+    return failed(
+      "NOT_ASSIGNED_CREATOR",
+      "仅当前试稿或批次执行者可以提交作品。",
+    );
+  }
+  const submittableStates: readonly ProductionUnit["status"][] = [
+    "assigned",
+    "in_progress",
+    "revision",
+    "delayed",
+  ];
+  if (!submittableStates.includes(input.unit.status)) {
+    return failed(
+      "UNIT_NOT_SUBMITTABLE",
+      "当前试稿或批次状态不允许提交。",
+    );
+  }
+  if (
+    input.unit.status === "revision" &&
+    input.unit.revisionsUsed >= input.unit.maxRevisions
+  ) {
+    return failed(
+      "REVISION_LIMIT_REACHED",
+      "该试稿或批次已达到最大返修次数，不能继续提交。",
+    );
+  }
+  if (
+    !/\.zip$/i.test(input.file.name) ||
+    input.file.mimeType !== "application/zip"
+  ) {
+    return failed(
+      "INVALID_FILE_TYPE",
+      "每个试稿或十集批次必须整体提交一个 ZIP 压缩包。",
+    );
+  }
+  if (input.file.scanResult !== "clean") {
+    return failed(
+      "FILE_SCAN_NOT_CLEAN",
+      "Mock 文件扫描未通过，提交版本未创建。",
+    );
+  }
+  const unitVersions = input.versions.filter(
+    (version) => version.unitId === input.unit.id,
+  );
+  if (
+    unitVersions.some(
+      (version) => version.file.sha256 === input.file.sha256,
+    )
+  ) {
+    return failed(
+      "DUPLICATE_FILE",
+      "检测到相同 ZIP 文件哈希，历史版本保持不变。",
+    );
+  }
+  const latest = unitVersions.reduce<ProductionSubmissionVersion | undefined>(
+    (current, candidate) =>
+      !current || candidate.version > current.version ? candidate : current,
+    undefined,
+  );
+  const nextVersion = (latest?.version ?? 0) + 1;
+  const appendedVersion: ProductionSubmissionVersion = {
+    id:
+      input.versionId ??
+      `${input.unit.id}-submission-v${String(nextVersion)}`,
+    projectId: input.unit.projectId,
+    unitId: input.unit.id,
+    creatorId: input.creatorId,
+    version: nextVersion,
+    file: { ...input.file },
+    note: input.note,
+    status: "submitted",
+    submittedAt: input.submittedAt,
+    supersedesVersionId: latest?.id,
+  };
+
+  return successful({
+    unit: {
+      ...input.unit,
+      status: "submitted",
+      revisionsUsed:
+        input.unit.status === "revision"
+          ? input.unit.revisionsUsed + 1
+          : input.unit.revisionsUsed,
+    },
+    versions: [...input.versions, appendedVersion],
+    appendedVersion,
+  });
+}
+
+export type ProductionReviewFailure =
+  | "PERMISSION_DENIED"
+  | "SUBMISSION_NOT_FOUND"
+  | "SUBMISSION_UNIT_MISMATCH"
+  | "UNIT_NOT_REVIEWABLE"
+  | "REVISION_DEADLINE_REQUIRED"
+  | "REVISION_LIMIT_REACHED";
+
+export interface ReviewProductionUnitInput {
+  unit: ProductionUnit;
+  versions: readonly ProductionSubmissionVersion[];
+  reviews: readonly ProductionUnitReview[];
+  submissionVersionId: string;
+  reviewerId: string;
+  role: Role;
+  decision: ProductionUnitReview["decision"];
+  structuredReasons: readonly string[];
+  qualityScore?: number;
+  revisionDeadline?: string;
+  decidedAt: string;
+  reviewId?: string;
+}
+
+export interface ProductionReviewState {
+  unit: ProductionUnit;
+  reviews: readonly ProductionUnitReview[];
+  review: ProductionUnitReview;
+}
+
+/**
+ * Reviewers only determine quality. The continuation/reassignment decision is
+ * intentionally handled by `decideProductionContinuation`.
+ */
+export function reviewProductionUnitSubmission(
+  input: ReviewProductionUnitInput,
+): EngineResult<ProductionReviewState, ProductionReviewFailure> {
+  if (!hasPermission(input.role, "review.decide")) {
+    return failed(
+      "PERMISSION_DENIED",
+      "仅内容审核角色可以给出试稿或批次质量结论。",
+    );
+  }
+  const submission = input.versions.find(
+    (version) => version.id === input.submissionVersionId,
+  );
+  if (!submission) {
+    return failed("SUBMISSION_NOT_FOUND", "未找到待审核 ZIP 版本。");
+  }
+  if (
+    submission.unitId !== input.unit.id ||
+    submission.projectId !== input.unit.projectId
+  ) {
+    return failed(
+      "SUBMISSION_UNIT_MISMATCH",
+      "提交版本不属于当前项目批次。",
+    );
+  }
+  if (
+    input.unit.status !== "submitted" &&
+    input.unit.status !== "under_review"
+  ) {
+    return failed(
+      "UNIT_NOT_REVIEWABLE",
+      "当前试稿或批次状态不允许提交审核结论。",
+    );
+  }
+  if (input.decision === "revision" && !input.revisionDeadline) {
+    return failed(
+      "REVISION_DEADLINE_REQUIRED",
+      "返修必须填写新的截止时间。",
+    );
+  }
+  if (
+    input.decision === "revision" &&
+    input.unit.revisionsUsed >= input.unit.maxRevisions
+  ) {
+    return failed(
+      "REVISION_LIMIT_REACHED",
+      "已达到最大返修次数，不能再次要求返修。",
+    );
+  }
+
+  const review: ProductionUnitReview = {
+    id:
+      input.reviewId ??
+      `${input.unit.id}-review-${String(input.reviews.length + 1)}`,
+    projectId: input.unit.projectId,
+    unitId: input.unit.id,
+    submissionVersionId: input.submissionVersionId,
+    reviewerId: input.reviewerId,
+    decision: input.decision,
+    structuredReasons: [...input.structuredReasons],
+    qualityScore: input.qualityScore,
+    revisionDeadline: input.revisionDeadline,
+    decidedAt: input.decidedAt,
+  };
+  const statusByDecision: Record<
+    ProductionUnitReview["decision"],
+    ProductionUnit["status"]
+  > = {
+    approved: "approved",
+    revision: "revision",
+    rejected: "rejected",
+  };
+
+  return successful({
+    unit: {
+      ...input.unit,
+      status: statusByDecision[input.decision],
+      deliveryDeadline:
+        input.decision === "revision"
+          ? input.revisionDeadline
+          : input.unit.deliveryDeadline,
+    },
+    reviews: [...input.reviews, review],
+    review,
+  });
+}
+
+export type ProductionSettlementFailure =
+  | "UNIT_NOT_FINAL"
+  | "CREATOR_NOT_ASSIGNED"
+  | "SETTLEMENT_OUTCOME_MISMATCH";
+
+export interface SettleProductionUnitInput {
+  unit: ProductionUnit;
+  bills: readonly ProductionUnitBill[];
+  outcome: ProductionSettlementOutcome;
+  createdAt: string;
+  billId?: string;
+  availableAt?: string;
+}
+
+export interface ProductionSettlementState {
+  unit: ProductionUnit;
+  bills: readonly ProductionUnitBill[];
+  bill: ProductionUnitBill;
+}
+
+/**
+ * Generates one immutable settlement record for one trial/batch. A later
+ * continuation, reassignment or project termination cannot change this bill.
+ */
+export function settleProductionUnit(
+  input: SettleProductionUnitInput,
+): EngineResult<ProductionSettlementState, ProductionSettlementFailure> {
+  const existing = input.bills.find((bill) => bill.unitId === input.unit.id);
+  if (existing) {
+    return successful(
+      {
+        unit: input.unit,
+        bills: input.bills,
+        bill: existing,
+      },
+      {
+        idempotent: true,
+        message: "该试稿或批次已生成结算记录，重复操作不会改价。",
+      },
+    );
+  }
+  if (!input.unit.assignedCreatorId) {
+    return failed(
+      "CREATOR_NOT_ASSIGNED",
+      "试稿或批次尚未分配执行者，不能生成结算。",
+    );
+  }
+  const finalStates: readonly ProductionUnit["status"][] = [
+    "approved",
+    "rejected",
+    "delayed",
+    "completed",
+  ];
+  if (!finalStates.includes(input.unit.status)) {
+    return failed(
+      "UNIT_NOT_FINAL",
+      "只有已审核完成或确认延期的试稿/批次可以结算。",
+    );
+  }
+  if (
+    (input.outcome === "approved" &&
+      input.unit.status !== "approved" &&
+      input.unit.status !== "completed") ||
+    (input.outcome === "rejected" && input.unit.status !== "rejected") ||
+    (input.outcome === "delayed" && input.unit.status !== "delayed")
+  ) {
+    return failed(
+      "SETTLEMENT_OUTCOME_MISMATCH",
+      "结算价格类型与当前批次结果不一致。",
+    );
+  }
+  const amountByOutcome: Record<
+    ProductionSettlementOutcome,
+    ProductionUnit["pricing"][keyof ProductionUnit["pricing"]]
+  > = {
+    approved: input.unit.pricing.normal,
+    rejected: input.unit.pricing.rejected,
+    delayed: input.unit.pricing.delayed,
+  };
+  const bill: ProductionUnitBill = {
+    id: input.billId ?? `${input.unit.id}-bill`,
+    projectId: input.unit.projectId,
+    unitId: input.unit.id,
+    creatorId: input.unit.assignedCreatorId,
+    outcome: input.outcome,
+    amount: { ...amountByOutcome[input.outcome] },
+    status: "pending_effective",
+    createdAt: input.createdAt,
+    updatedAt: input.createdAt,
+    availableAt: input.availableAt,
+  };
+
+  return successful({
+    unit: { ...input.unit, status: "completed" },
+    bills: [...input.bills, bill],
+    bill,
+  });
+}
+
+export type ProductionContinuationFailure =
+  | "PERMISSION_DENIED"
+  | "CURRENT_UNIT_NOT_FOUND"
+  | "CURRENT_UNIT_NOT_REVIEWED"
+  | "NO_ASSIGNED_CREATOR"
+  | "NO_NEXT_UNIT"
+  | "REPLACEMENT_REQUIRED"
+  | "REPLACEMENT_MUST_DIFFER"
+  | "DECISION_ALREADY_FINAL";
+
+export interface DecideProductionContinuationInput {
+  project: CreationProject;
+  units: readonly ProductionUnit[];
+  currentUnitId: string;
+  decision: Exclude<ContinuationDecision, "pending">;
+  operatorId: string;
+  role: Role;
+  decidedAt: string;
+  replacementCreatorId?: string;
+  terminationReason?: string;
+}
+
+export interface ProductionContinuationState {
+  project: CreationProject;
+  units: readonly ProductionUnit[];
+  currentUnit: ProductionUnit;
+  nextUnit?: ProductionUnit;
+}
+
+/**
+ * Operations makes the business decision after quality review. Reassignment or
+ * termination immediately revokes every script body previously available to
+ * the outgoing creator, while immutable submissions, reviews and bills remain.
+ */
+export function decideProductionContinuation(
+  input: DecideProductionContinuationInput,
+): EngineResult<ProductionContinuationState, ProductionContinuationFailure> {
+  if (!hasPermission(input.role, "task.edit")) {
+    return failed(
+      "PERMISSION_DENIED",
+      "仅任务运营可以决定原作者续作、换人或终止项目。",
+    );
+  }
+  const currentIndex = input.units.findIndex(
+    (unit) =>
+      unit.id === input.currentUnitId && unit.projectId === input.project.id,
+  );
+  if (currentIndex < 0) {
+    return failed(
+      "CURRENT_UNIT_NOT_FOUND",
+      "未找到当前项目的试稿或生产批次。",
+    );
+  }
+  const current = input.units[currentIndex];
+  const reviewedStates: readonly ProductionUnit["status"][] = [
+    "approved",
+    "rejected",
+    "completed",
+  ];
+  if (!reviewedStates.includes(current.status)) {
+    return failed(
+      "CURRENT_UNIT_NOT_REVIEWED",
+      "必须先形成质量审核结论，运营才能决定后续制作。",
+    );
+  }
+  if (current.continuationDecision !== "pending") {
+    return failed(
+      "DECISION_ALREADY_FINAL",
+      "该阶段已完成后续制作决策，不能重复覆盖。",
+    );
+  }
+  if (!current.assignedCreatorId) {
+    return failed(
+      "NO_ASSIGNED_CREATOR",
+      "当前阶段没有执行者，无法作出续作或换人决定。",
+    );
+  }
+  const projectUnits = input.units
+    .filter((unit) => unit.projectId === input.project.id)
+    .sort((left, right) => left.sequence - right.sequence);
+  const next = projectUnits.find((unit) => unit.sequence > current.sequence);
+  if (
+    input.decision !== "terminate_project" &&
+    !next
+  ) {
+    return failed("NO_NEXT_UNIT", "项目已没有待制作的后续批次。");
+  }
+  if (input.decision === "reassign" && !input.replacementCreatorId) {
+    return failed(
+      "REPLACEMENT_REQUIRED",
+      "决定换人后，任务运营必须选择新的执行者。",
+    );
+  }
+  if (
+    input.decision === "reassign" &&
+    input.replacementCreatorId === current.assignedCreatorId
+  ) {
+    return failed(
+      "REPLACEMENT_MUST_DIFFER",
+      "换人时必须选择与原执行者不同的创作者。",
+    );
+  }
+
+  const shouldRevoke =
+    input.decision === "reassign" ||
+    input.decision === "terminate_project";
+  const outgoingCreatorId = current.assignedCreatorId;
+  const nextUnits = input.units.map((unit) => {
+    let updated = unit;
+    if (
+      shouldRevoke &&
+      unit.projectId === input.project.id &&
+      unit.assignedCreatorId === outgoingCreatorId
+    ) {
+      updated = {
+        ...updated,
+        scriptAccessRevokedAt: input.decidedAt,
+        scriptAccessRevocationReason:
+          input.decision === "reassign"
+            ? "reassigned"
+            : "project_terminated",
+      };
+    }
+    if (unit.id === current.id) {
+      updated = {
+        ...updated,
+        continuationDecision: input.decision,
+        continuationDecidedAt: input.decidedAt,
+        continuationDecidedBy: input.operatorId,
+      };
+    }
+    if (next && unit.id === next.id && input.decision !== "terminate_project") {
+      updated = {
+        ...updated,
+        status: "assigned",
+        assignedCreatorId:
+          input.decision === "continue_same_creator"
+            ? outgoingCreatorId
+            : input.replacementCreatorId,
+        script: {
+          ...updated.script,
+          releasedAt: input.decidedAt,
+        },
+        scriptAccessRevokedAt: undefined,
+        scriptAccessRevocationReason: undefined,
+      };
+    }
+    return updated;
+  });
+  const nextCurrent = nextUnits.find((unit) => unit.id === current.id)!;
+  const nextProductionUnit =
+    next && input.decision !== "terminate_project"
+      ? nextUnits.find((unit) => unit.id === next.id)
+      : undefined;
+  const project: CreationProject =
+    input.decision === "terminate_project"
+      ? {
+          ...input.project,
+          status: "terminated",
+          currentUnitId: current.id,
+          updatedAt: input.decidedAt,
+          terminatedAt: input.decidedAt,
+          terminationReason:
+            input.terminationReason ?? "运营根据当前阶段审核结果终止项目。",
+        }
+      : {
+          ...input.project,
+          status: "active",
+          currentUnitId: next?.id,
+          updatedAt: input.decidedAt,
+        };
+
+  return successful({
+    project,
+    units: nextUnits,
+    currentUnit: nextCurrent,
+    nextUnit: nextProductionUnit,
+  });
+}
+
+export type ProductionScriptAccessDenial =
+  | "PERMISSION_DENIED"
+  | "NOT_ASSIGNED_CREATOR"
+  | "ONBOARDING_NOT_APPROVED"
+  | "ACCOUNT_FROZEN"
+  | "ACCOUNT_RESTRICTED"
+  | "SCRIPT_NOT_RELEASED"
+  | "ACCESS_REVOKED"
+  | "ACCESS_EXPIRED"
+  | "SCRIPT_NOT_UPLOADED";
+
+export type ProductionScriptAccessResult =
+  | {
+      allowed: true;
+      projectId: string;
+      unitId: string;
+      documentVersion: string;
+      watermark: string;
+      protections: {
+        download: false;
+        print: false;
+        conventionalCopy: false;
+        screenshotProof: false;
+      };
+    }
+  | {
+      allowed: false;
+      reason: ProductionScriptAccessDenial;
+      message: string;
+    };
+
+export function canAccessProductionUnitScript(input: {
+  unit: ProductionUnit;
+  creator: Creator;
+  now: string;
+  trackingCode: string;
+  role?: Role;
+}): ProductionScriptAccessResult {
+  const role = input.role ?? "creator";
+  if (!hasPermission(role, "script.view")) {
+    return {
+      allowed: false,
+      reason: "PERMISSION_DENIED",
+      message: "当前角色没有剧本查看权限。",
+    };
+  }
+  if (input.unit.assignedCreatorId !== input.creator.id) {
+    return {
+      allowed: false,
+      reason: "NOT_ASSIGNED_CREATOR",
+      message: "仅当前批次执行者可以在线查看剧本。",
+    };
+  }
+  if (
+    input.creator.onboardingStatus &&
+    input.creator.onboardingStatus !== "approved"
+  ) {
+    return {
+      allowed: false,
+      reason: "ONBOARDING_NOT_APPROVED",
+      message: "新人入驻作品尚未审核通过，不能查看制作剧本。",
+    };
+  }
+  if (input.creator.accountStatus === "frozen") {
+    return {
+      allowed: false,
+      reason: "ACCOUNT_FROZEN",
+      message: "账号已冻结，剧本访问权限已撤销。",
+    };
+  }
+  if (
+    input.creator.accountStatus === "orders_restricted" ||
+    input.creator.accountStatus === "manual_review" ||
+    input.creator.accountStatus === "closed"
+  ) {
+    return {
+      allowed: false,
+      reason: "ACCOUNT_RESTRICTED",
+      message: "账号当前受限，无法访问剧本。",
+    };
+  }
+  if (input.unit.scriptAccessRevokedAt) {
+    return {
+      allowed: false,
+      reason: "ACCESS_REVOKED",
+      message: "项目已换人或终止，原执行者的全部剧本正文权限已收回。",
+    };
+  }
+  if (!input.unit.script.fullScript || !input.unit.script.uploadedAt) {
+    return {
+      allowed: false,
+      reason: "SCRIPT_NOT_UPLOADED",
+      message: "该批次剧本尚未上传。",
+    };
+  }
+  if (
+    !input.unit.script.releasedAt ||
+    new Date(input.now).getTime() <
+      new Date(input.unit.script.releasedAt).getTime()
+  ) {
+    return {
+      allowed: false,
+      reason: "SCRIPT_NOT_RELEASED",
+      message: "该批次剧本尚未向执行者开放。",
+    };
+  }
+  if (
+    input.unit.script.accessExpiresAt &&
+    new Date(input.now).getTime() >=
+      new Date(input.unit.script.accessExpiresAt).getTime()
+  ) {
+    return {
+      allowed: false,
+      reason: "ACCESS_EXPIRED",
+      message: "该批次剧本访问期限已结束。",
+    };
+  }
+
+  return {
+    allowed: true,
+    projectId: input.unit.projectId,
+    unitId: input.unit.id,
+    documentVersion: input.unit.script.documentVersion,
+    watermark: buildDynamicWatermark({
+      userCode: input.creator.userCode,
+      now: input.now,
+      trackingCode: `${input.unit.script.traceSeed}-${input.trackingCode}`,
+    }),
+    protections: {
+      download: false,
+      print: false,
+      conventionalCopy: false,
+      screenshotProof: false,
+    },
+  };
+}
+
+export type OnboardingSubmissionFailure =
+  | "CREATOR_MISMATCH"
+  | "INVALID_WORK_COUNT"
+  | "INVALID_FILE_TYPE"
+  | "DUPLICATE_FILE"
+  | "FILE_SCAN_NOT_CLEAN";
+
+export type ProductionEligibilityFailure =
+  | "ONBOARDING_NOT_APPROVED"
+  | "ACCOUNT_RESTRICTED"
+  | "KYC_NOT_PASSED"
+  | "REGION_RESTRICTED";
+
+/**
+ * Legacy creators without an onboarding status are treated as already
+ * admitted. Newly registered creators must explicitly reach `approved`.
+ */
+export function checkProductionEligibility(
+  creator: Creator,
+): EngineResult<Creator, ProductionEligibilityFailure> {
+  if (
+    creator.onboardingStatus &&
+    creator.onboardingStatus !== "approved"
+  ) {
+    return failed(
+      "ONBOARDING_NOT_APPROVED",
+      "新人入驻作品尚未通过内容审核，暂不能申请或领取制作任务。",
+    );
+  }
+  if (creator.accountStatus !== "normal") {
+    return failed(
+      "ACCOUNT_RESTRICTED",
+      "账号当前不是正常状态，暂不能申请或领取制作任务。",
+    );
+  }
+  if (creator.kycStatus !== "passed") {
+    return failed(
+      "KYC_NOT_PASSED",
+      "身份验证 Mock 尚未通过，暂不能申请或领取制作任务。",
+    );
+  }
+  if (!creator.regionEligible) {
+    return failed(
+      "REGION_RESTRICTED",
+      "当前地区合规结果不允许申请或领取制作任务。",
+    );
+  }
+  return successful(creator);
+}
+
+export function submitOnboardingApplication(input: {
+  application: CreatorOnboardingApplication;
+  creator: Creator;
+  submittedAt: string;
+}): EngineResult<
+  {
+    application: CreatorOnboardingApplication;
+    creator: Creator;
+  },
+  OnboardingSubmissionFailure
+> {
+  if (input.application.creatorId !== input.creator.id) {
+    return failed(
+      "CREATOR_MISMATCH",
+      "入驻申请与当前创作者账号不匹配。",
+    );
+  }
+  if (
+    input.application.works.length < 1 ||
+    input.application.works.length > 3
+  ) {
+    return failed(
+      "INVALID_WORK_COUNT",
+      "新人入驻必须提交 1–3 个历史创作作品。",
+    );
+  }
+  const fileHashes = new Set<string>();
+  for (const work of input.application.works) {
+    if (
+      !/\.zip$/i.test(work.file.name) ||
+      work.file.mimeType !== "application/zip"
+    ) {
+      return failed(
+        "INVALID_FILE_TYPE",
+        "每个历史作品必须分别上传一个 ZIP 压缩包。",
+      );
+    }
+    if (work.file.scanResult !== "clean") {
+      return failed(
+        "FILE_SCAN_NOT_CLEAN",
+        "历史作品的 Mock 文件扫描未通过。",
+      );
+    }
+    if (fileHashes.has(work.file.sha256)) {
+      return failed(
+        "DUPLICATE_FILE",
+        "历史作品中存在重复的 ZIP 文件。",
+      );
+    }
+    fileHashes.add(work.file.sha256);
+  }
+  return successful({
+    application: {
+      ...input.application,
+      status: "pending_review",
+      submittedAt: input.submittedAt,
+      reviewerId: undefined,
+      reviewReason: undefined,
+      reviewedAt: undefined,
+      resubmitAfter: undefined,
+    },
+    creator: {
+      ...input.creator,
+      onboardingStatus: "pending_review",
+    },
+  });
+}
+
+export type OnboardingReviewFailure =
+  | "PERMISSION_DENIED"
+  | "APPLICATION_NOT_REVIEWABLE"
+  | "REASON_REQUIRED";
+
+export function reviewOnboardingApplication(input: {
+  application: CreatorOnboardingApplication;
+  creator: Creator;
+  reviewerId: string;
+  role: Role;
+  decision: OnboardingReviewDecision;
+  reason?: string;
+  reviewedAt: string;
+  resubmitAfter?: string;
+}): EngineResult<
+  {
+    application: CreatorOnboardingApplication;
+    creator: Creator;
+  },
+  OnboardingReviewFailure
+> {
+  if (!hasPermission(input.role, "review.decide")) {
+    return failed(
+      "PERMISSION_DENIED",
+      "仅内容审核人员可以审核新人入驻作品。",
+    );
+  }
+  if (input.application.status !== "pending_review") {
+    return failed(
+      "APPLICATION_NOT_REVIEWABLE",
+      "当前入驻申请不处于待审核状态。",
+    );
+  }
+  if (
+    input.decision !== "approved" &&
+    !input.reason?.trim()
+  ) {
+    return failed(
+      "REASON_REQUIRED",
+      "要求补充材料或拒绝入驻时必须填写可理解的原因。",
+    );
+  }
+
+  return successful({
+    application: {
+      ...input.application,
+      status: input.decision,
+      reviewerId: input.reviewerId,
+      reviewReason: input.reason,
+      reviewedAt: input.reviewedAt,
+      resubmitAfter:
+        input.decision === "rejected" ? input.resubmitAfter : undefined,
+    },
+    creator: {
+      ...input.creator,
+      onboardingStatus: input.decision,
+    },
   });
 }
 

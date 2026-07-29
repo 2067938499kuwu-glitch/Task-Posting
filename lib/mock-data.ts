@@ -222,10 +222,178 @@ export type WithdrawalStatus =
   | "on_chain"
   | "arrived"
   | "failed_pending";
+export type ScriptProvisionMode = "preloaded" | "progressive";
+export type CreationProjectStatus =
+  | "draft"
+  | "active"
+  | "awaiting_continuation"
+  | "completed"
+  | "terminated";
+export type ProductionUnitKind = "trial" | "episode_batch";
+export type ProductionUnitStatus =
+  | "planned"
+  | "ready_to_assign"
+  | "assigned"
+  | "in_progress"
+  | "submitted"
+  | "under_review"
+  | "revision"
+  | "approved"
+  | "rejected"
+  | "delayed"
+  | "completed"
+  | "cancelled";
+export type ContinuationDecision =
+  | "pending"
+  | "continue_same_creator"
+  | "reassign"
+  | "terminate_project";
+export type ProductionSettlementOutcome =
+  | "approved"
+  | "rejected"
+  | "delayed";
+export type OnboardingStatus =
+  | "draft"
+  | "pending_review"
+  | "supplement_requested"
+  | "approved"
+  | "rejected";
+export type OnboardingReviewDecision =
+  | "approved"
+  | "supplement_requested"
+  | "rejected";
 
 export interface Money {
   amount: number;
   currency: "USDC";
+}
+
+export interface ProductionUnitPricing {
+  normal: Money;
+  rejected: Money;
+  delayed: Money;
+}
+
+export interface EpisodeRange {
+  start: number;
+  end: number;
+}
+
+export interface ProductionScript {
+  fullScript: string;
+  documentVersion: string;
+  uploadedAt?: string;
+  releasedAt?: string;
+  accessExpiresAt?: string;
+  traceSeed: string;
+}
+
+/**
+ * A project is the top-level production container. Its ordered units are a
+ * configurable paid trial followed by ten-episode production batches.
+ */
+export interface CreationProject {
+  id: string;
+  reference: string;
+  title: string;
+  publicSummary: string;
+  totalEpisodes: number;
+  scriptProvisionMode: ScriptProvisionMode;
+  status: CreationProjectStatus;
+  operatorId: string;
+  unitIds: readonly string[];
+  currentUnitId?: string;
+  createdAt: string;
+  updatedAt: string;
+  terminatedAt?: string;
+  terminationReason?: string;
+}
+
+/**
+ * One independently assigned, submitted, reviewed and settled unit. The
+ * Chinese labels "一卡、二卡" are production batches, not UI cards.
+ */
+export interface ProductionUnit {
+  id: string;
+  projectId: string;
+  sequence: number;
+  kind: ProductionUnitKind;
+  label: string;
+  episodeRange?: EpisodeRange;
+  trialScope?: string;
+  status: ProductionUnitStatus;
+  pricing: ProductionUnitPricing;
+  assignmentMode: AssignmentMode;
+  assignedCreatorId?: string;
+  deliveryDeadline?: string;
+  maxRevisions: number;
+  revisionsUsed: number;
+  script: ProductionScript;
+  continuationDecision: ContinuationDecision;
+  continuationDecidedAt?: string;
+  continuationDecidedBy?: string;
+  scriptAccessRevokedAt?: string;
+  scriptAccessRevocationReason?: "reassigned" | "project_terminated";
+}
+
+export interface ProductionSubmissionVersion {
+  id: string;
+  projectId: string;
+  unitId: string;
+  creatorId: string;
+  version: number;
+  file: MockFile;
+  note: string;
+  status: SubmissionStatus;
+  submittedAt: string;
+  supersedesVersionId?: string;
+}
+
+export interface ProductionUnitReview {
+  id: string;
+  projectId: string;
+  unitId: string;
+  submissionVersionId: string;
+  reviewerId: string;
+  decision: ReviewDecision;
+  structuredReasons: readonly string[];
+  qualityScore?: number;
+  revisionDeadline?: string;
+  decidedAt: string;
+}
+
+export interface ProductionUnitBill {
+  id: string;
+  projectId: string;
+  unitId: string;
+  creatorId: string;
+  outcome: ProductionSettlementOutcome;
+  amount: Money;
+  status: SettlementStatus;
+  createdAt: string;
+  updatedAt: string;
+  availableAt?: string;
+}
+
+export interface PortfolioWork {
+  id: string;
+  title: string;
+  description: string;
+  file: MockFile;
+  submittedAt: string;
+}
+
+export interface CreatorOnboardingApplication {
+  id: string;
+  creatorId: string;
+  status: OnboardingStatus;
+  works: readonly PortfolioWork[];
+  statement: string;
+  submittedAt?: string;
+  reviewerId?: string;
+  reviewReason?: string;
+  reviewedAt?: string;
+  resubmitAfter?: string;
 }
 
 export interface CreatorPerformance {
@@ -261,6 +429,7 @@ export interface Creator {
   ratingChanges: readonly RatingChange[];
   performance: CreatorPerformance;
   accountStatus: AccountStatus;
+  onboardingStatus?: OnboardingStatus;
   kycStatus: KycStatus;
   regionEligible: boolean;
   restrictionReason?: string;
@@ -484,8 +653,11 @@ export interface RiskEvent {
 
 export type AuditEventType =
   | "task_published"
+  | "production_continuation_decided"
   | "script_viewed"
+  | "script_access_revoked"
   | "review_decided"
+  | "onboarding_reviewed"
   | "rating_change_requested"
   | "wallet_changed"
   | "withdrawal_requested"
@@ -568,6 +740,7 @@ export const creators: readonly Creator[] = [
       qualityScore: 0,
     },
     accountStatus: "unverified",
+    onboardingStatus: "pending_review",
     kycStatus: "pending",
     regionEligible: true,
     restrictionReason: "身份验证尚未完成，暂不可领取高报酬任务",
@@ -834,6 +1007,338 @@ const sharedTerms: TaskTerms = {
   prohibitSelfPublishing: true,
   acknowledgementRequired: true,
 };
+
+export const creationProjects: readonly CreationProject[] = [
+  {
+    id: "project-script-001",
+    reference: "SCR-2607-021",
+    title: "都市情感短剧《逆光而行》",
+    publicSummary: "30 集都市情感短剧剧本制作，先完成付费试稿，再按每十集一个批次推进。",
+    totalEpisodes: 30,
+    scriptProvisionMode: "preloaded",
+    status: "active",
+    operatorId: "staff-ops-01",
+    unitIds: [
+      "unit-script-001-trial",
+      "unit-script-001-batch-01",
+      "unit-script-001-batch-02",
+      "unit-script-001-batch-03",
+    ],
+    currentUnitId: "unit-script-001-batch-01",
+    createdAt: "2026-07-12T02:00:00.000Z",
+    updatedAt: "2026-07-28T08:20:00.000Z",
+  },
+  {
+    id: "project-script-002",
+    reference: "SCR-2607-026",
+    title: "海外创业轻喜剧《第二间办公室》",
+    publicSummary: "20 集轻喜剧项目，后续批次剧本在前一阶段确认继续后逐批补充。",
+    totalEpisodes: 20,
+    scriptProvisionMode: "progressive",
+    status: "active",
+    operatorId: "staff-ops-01",
+    unitIds: [
+      "unit-script-002-trial",
+      "unit-script-002-batch-01",
+      "unit-script-002-batch-02",
+    ],
+    currentUnitId: "unit-script-002-trial",
+    createdAt: "2026-07-24T06:00:00.000Z",
+    updatedAt: "2026-07-28T06:30:00.000Z",
+  },
+] as const;
+
+export const productionUnits: readonly ProductionUnit[] = [
+  {
+    id: "unit-script-001-trial",
+    projectId: "project-script-001",
+    sequence: 0,
+    kind: "trial",
+    label: "试稿",
+    trialScope: "第 1 集第 1–3 场，约 1,500–2,000 字",
+    status: "approved",
+    pricing: {
+      normal: { amount: 180, currency: "USDC" },
+      rejected: { amount: 30, currency: "USDC" },
+      delayed: { amount: 140, currency: "USDC" },
+    },
+    assignmentMode: "invite",
+    assignedCreatorId: "creator-demo-all",
+    deliveryDeadline: "2026-07-18T10:00:00.000Z",
+    maxRevisions: 1,
+    revisionsUsed: 0,
+    script: {
+      fullScript:
+        "试稿要求：以女主在深夜便利店收到匿名来信为开场，完成前三场并建立主要人物冲突。",
+      documentVersion: "SCR-021-TRIAL-v1.1",
+      uploadedAt: "2026-07-12T02:10:00.000Z",
+      releasedAt: "2026-07-14T08:00:00.000Z",
+      accessExpiresAt: "2026-08-31T15:59:59.000Z",
+      traceSeed: "P21T",
+    },
+    continuationDecision: "continue_same_creator",
+    continuationDecidedAt: "2026-07-19T09:30:00.000Z",
+    continuationDecidedBy: "staff-ops-01",
+  },
+  {
+    id: "unit-script-001-batch-01",
+    projectId: "project-script-001",
+    sequence: 1,
+    kind: "episode_batch",
+    label: "一卡",
+    episodeRange: { start: 1, end: 10 },
+    status: "under_review",
+    pricing: {
+      normal: { amount: 1_200, currency: "USDC" },
+      rejected: { amount: 240, currency: "USDC" },
+      delayed: { amount: 960, currency: "USDC" },
+    },
+    assignmentMode: "invite",
+    assignedCreatorId: "creator-demo-all",
+    deliveryDeadline: "2026-07-28T10:00:00.000Z",
+    maxRevisions: 2,
+    revisionsUsed: 0,
+    script: {
+      fullScript:
+        "一卡制作要求：完成第 1–10 集，每集建立明确钩子；第 10 集以匿名来信来源初步曝光收束。",
+      documentVersion: "SCR-021-B01-v2.0",
+      uploadedAt: "2026-07-12T02:20:00.000Z",
+      releasedAt: "2026-07-19T09:31:00.000Z",
+      accessExpiresAt: "2026-08-31T15:59:59.000Z",
+      traceSeed: "P21B1",
+    },
+    continuationDecision: "pending",
+  },
+  {
+    id: "unit-script-001-batch-02",
+    projectId: "project-script-001",
+    sequence: 2,
+    kind: "episode_batch",
+    label: "二卡",
+    episodeRange: { start: 11, end: 20 },
+    status: "planned",
+    pricing: {
+      normal: { amount: 1_300, currency: "USDC" },
+      rejected: { amount: 260, currency: "USDC" },
+      delayed: { amount: 1_040, currency: "USDC" },
+    },
+    assignmentMode: "invite",
+    deliveryDeadline: "2026-08-10T10:00:00.000Z",
+    maxRevisions: 2,
+    revisionsUsed: 0,
+    script: {
+      fullScript:
+        "二卡制作要求：完成第 11–20 集，推进旧案线并在第 20 集形成一次人物立场反转。",
+      documentVersion: "SCR-021-B02-v1.0",
+      uploadedAt: "2026-07-12T02:30:00.000Z",
+      traceSeed: "P21B2",
+    },
+    continuationDecision: "pending",
+  },
+  {
+    id: "unit-script-001-batch-03",
+    projectId: "project-script-001",
+    sequence: 3,
+    kind: "episode_batch",
+    label: "三卡",
+    episodeRange: { start: 21, end: 30 },
+    status: "planned",
+    pricing: {
+      normal: { amount: 1_400, currency: "USDC" },
+      rejected: { amount: 280, currency: "USDC" },
+      delayed: { amount: 1_120, currency: "USDC" },
+    },
+    assignmentMode: "public",
+    maxRevisions: 2,
+    revisionsUsed: 0,
+    script: {
+      fullScript:
+        "三卡制作要求：完成第 21–30 集，回收匿名来信伏笔并完成主要人物关系闭环。",
+      documentVersion: "SCR-021-B03-v1.0",
+      uploadedAt: "2026-07-12T02:40:00.000Z",
+      traceSeed: "P21B3",
+    },
+    continuationDecision: "pending",
+  },
+  {
+    id: "unit-script-002-trial",
+    projectId: "project-script-002",
+    sequence: 0,
+    kind: "trial",
+    label: "试稿",
+    trialScope: "第 1 集完整剧本，约 2,500 字",
+    status: "ready_to_assign",
+    pricing: {
+      normal: { amount: 220, currency: "USDC" },
+      rejected: { amount: 50, currency: "USDC" },
+      delayed: { amount: 170, currency: "USDC" },
+    },
+    assignmentMode: "public",
+    deliveryDeadline: "2026-08-03T10:00:00.000Z",
+    maxRevisions: 1,
+    revisionsUsed: 0,
+    script: {
+      fullScript:
+        "试稿要求：完成第一集，以两位主角误租同一间办公室为核心冲突，结尾形成轻喜剧钩子。",
+      documentVersion: "SCR-026-TRIAL-v1.0",
+      uploadedAt: "2026-07-24T06:10:00.000Z",
+      releasedAt: "2026-07-27T08:00:00.000Z",
+      traceSeed: "P26T",
+    },
+    continuationDecision: "pending",
+  },
+  {
+    id: "unit-script-002-batch-01",
+    projectId: "project-script-002",
+    sequence: 1,
+    kind: "episode_batch",
+    label: "一卡",
+    episodeRange: { start: 1, end: 10 },
+    status: "planned",
+    pricing: {
+      normal: { amount: 1_100, currency: "USDC" },
+      rejected: { amount: 220, currency: "USDC" },
+      delayed: { amount: 880, currency: "USDC" },
+    },
+    assignmentMode: "invite",
+    maxRevisions: 2,
+    revisionsUsed: 0,
+    script: {
+      fullScript: "",
+      documentVersion: "待上传",
+      traceSeed: "P26B1",
+    },
+    continuationDecision: "pending",
+  },
+  {
+    id: "unit-script-002-batch-02",
+    projectId: "project-script-002",
+    sequence: 2,
+    kind: "episode_batch",
+    label: "二卡",
+    episodeRange: { start: 11, end: 20 },
+    status: "planned",
+    pricing: {
+      normal: { amount: 1_200, currency: "USDC" },
+      rejected: { amount: 240, currency: "USDC" },
+      delayed: { amount: 960, currency: "USDC" },
+    },
+    assignmentMode: "public",
+    maxRevisions: 2,
+    revisionsUsed: 0,
+    script: {
+      fullScript: "",
+      documentVersion: "待上传",
+      traceSeed: "P26B2",
+    },
+    continuationDecision: "pending",
+  },
+] as const;
+
+export const productionSubmissionVersions: readonly ProductionSubmissionVersion[] =
+  [
+    {
+      id: "production-submission-trial-001-v1",
+      projectId: "project-script-001",
+      unitId: "unit-script-001-trial",
+      creatorId: "creator-demo-all",
+      version: 1,
+      file: {
+        name: "逆光而行_试稿_v1.zip",
+        mimeType: "application/zip",
+        sizeBytes: 2_184_210,
+        sha256: "mock-script-trial-001-v1",
+        scanResult: "clean",
+      },
+      note: "包含试稿正文、人物小传和创作说明。",
+      status: "approved",
+      submittedAt: "2026-07-18T08:42:00.000Z",
+    },
+    {
+      id: "production-submission-batch-01-v1",
+      projectId: "project-script-001",
+      unitId: "unit-script-001-batch-01",
+      creatorId: "creator-demo-all",
+      version: 1,
+      file: {
+        name: "逆光而行_一卡_01-10集_v1.zip",
+        mimeType: "application/zip",
+        sizeBytes: 18_620_440,
+        sha256: "mock-script-batch-001-v1",
+        scanResult: "clean",
+      },
+      note: "一卡整体提交，ZIP 内按 01–10 集编号组织。",
+      status: "under_review",
+      submittedAt: "2026-07-28T08:20:00.000Z",
+    },
+  ] as const;
+
+export const productionUnitReviews: readonly ProductionUnitReview[] = [
+  {
+    id: "production-review-trial-001",
+    projectId: "project-script-001",
+    unitId: "unit-script-001-trial",
+    submissionVersionId: "production-submission-trial-001-v1",
+    reviewerId: "staff-review-01",
+    decision: "approved",
+    structuredReasons: ["人物冲突建立清晰", "试稿范围和格式完整"],
+    qualityScore: 4.7,
+    decidedAt: "2026-07-19T08:50:00.000Z",
+  },
+] as const;
+
+export const productionUnitBills: readonly ProductionUnitBill[] = [
+  {
+    id: "production-bill-trial-001",
+    projectId: "project-script-001",
+    unitId: "unit-script-001-trial",
+    creatorId: "creator-demo-all",
+    outcome: "approved",
+    amount: { amount: 180, currency: "USDC" },
+    status: "pending_effective",
+    createdAt: "2026-07-19T08:50:00.000Z",
+    updatedAt: "2026-07-19T08:50:00.000Z",
+    availableAt: "2026-07-26T08:50:00.000Z",
+  },
+] as const;
+
+export const onboardingApplications: readonly CreatorOnboardingApplication[] = [
+  {
+    id: "onboarding-creator-001",
+    creatorId: "creator-001",
+    status: "pending_review",
+    statement: "曾参与短剧分集梗概与对白创作，申请加入剧本创作者任务池。",
+    works: [
+      {
+        id: "portfolio-creator-001-01",
+        title: "都市短剧《回声》节选",
+        description: "本人独立完成的前三集剧本与人物设定，已对委托方信息脱敏。",
+        file: {
+          name: "历史作品_回声_节选.zip",
+          mimeType: "application/zip",
+          sizeBytes: 6_820_440,
+          sha256: "mock-portfolio-creator-001-01",
+          scanResult: "clean",
+        },
+        submittedAt: "2026-07-27T07:20:00.000Z",
+      },
+      {
+        id: "portfolio-creator-001-02",
+        title: "轻喜剧《合租指南》节选",
+        description: "包含五集分集大纲、第一集正文与个人创作说明。",
+        file: {
+          name: "历史作品_合租指南_节选.zip",
+          mimeType: "application/zip",
+          sizeBytes: 4_240_112,
+          sha256: "mock-portfolio-creator-001-02",
+          scanResult: "clean",
+        },
+        submittedAt: "2026-07-27T07:22:00.000Z",
+      },
+    ],
+    submittedAt: "2026-07-27T07:25:00.000Z",
+  },
+] as const;
 
 export const tasks: readonly Task[] = [
   {
@@ -2031,6 +2536,12 @@ export const demoScenarios: readonly DemoScenario[] = [
 export const mockData = {
   creators,
   staffUsers,
+  creationProjects,
+  productionUnits,
+  productionSubmissionVersions,
+  productionUnitReviews,
+  productionUnitBills,
+  onboardingApplications,
   tasks,
   invitations,
   applications,

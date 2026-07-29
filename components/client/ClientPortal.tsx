@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  useCallback,
   useEffect,
   useMemo,
   useRef,
@@ -58,8 +59,14 @@ import {
 import {
   applications,
   balances,
+  creationProjects,
   creators,
   invitations,
+  onboardingApplications,
+  productionSubmissionVersions,
+  productionUnitBills,
+  productionUnitReviews,
+  productionUnits,
   submissionVersions as submissions,
   tasks,
   wallets,
@@ -2985,21 +2992,100 @@ function SecurityPage({
   );
 }
 
+interface PortfolioWorkDraft {
+  id: string;
+  description: string;
+  file: { name: string; size: number } | null;
+  error: string;
+}
+
+type OnboardingReviewStatus =
+  | "draft"
+  | "submitted"
+  | "approved"
+  | "needs_more"
+  | "rejected";
+
 function AccountEntry({
+  role,
   user,
   flags,
   audit,
   notify,
   embedded = false,
 }: SharedPageProps & { embedded?: boolean }) {
+  const existingOnboardingApplication = onboardingApplications.find(
+    (application) => application.creatorId === user.id,
+  );
   const [mode, setMode] = useState<"login" | "register">("login");
   const [identifier, setIdentifier] = useState("");
   const [country, setCountry] = useState("中国");
   const [terms, setTerms] = useState(false);
   const [status, setStatus] = useState<"idle" | "loading" | "error" | "success">("idle");
+  const [portfolioWorks, setPortfolioWorks] = useState<PortfolioWorkDraft[]>(
+    () =>
+      existingOnboardingApplication?.works.length
+        ? existingOnboardingApplication.works.slice(0, 3).map((work) => ({
+            id: work.id,
+            description: work.description,
+            file: { name: work.file.name, size: work.file.sizeBytes },
+            error: "",
+          }))
+        : [{ id: "portfolio-1", description: "", file: null, error: "" }],
+  );
+  const [onboardingStatus, setOnboardingStatus] =
+    useState<OnboardingReviewStatus>(() => {
+      const statusValue = existingOnboardingApplication?.status;
+      if (statusValue === "approved") return "approved";
+      if (statusValue === "supplement_requested") return "needs_more";
+      if (statusValue === "rejected") return "rejected";
+      if (statusValue === "pending_review") return "submitted";
+      return "draft";
+    });
   const frozen = flags.accountFrozen || /冻结/.test(user.accountStatus);
   const regionBlocked =
     Boolean(flags.regionRestricted) || flags.kycResult === "restricted";
+  const portfolioReady = portfolioWorks.every(
+    (work) =>
+      work.description.trim().length >= 10 &&
+      Boolean(work.file) &&
+      !work.error,
+  );
+
+  function updatePortfolioWork(
+    id: string,
+    changes: Partial<PortfolioWorkDraft>,
+  ) {
+    setPortfolioWorks((current) =>
+      current.map((work) => (work.id === id ? { ...work, ...changes } : work)),
+    );
+    setOnboardingStatus("draft");
+    setStatus("idle");
+  }
+
+  function receivePortfolioFile(id: string, nextFile?: File) {
+    if (!nextFile) return;
+    const unsupported = !/\.zip$/i.test(nextFile.name);
+    const tooLarge = nextFile.size > 300 * 1024 * 1024;
+    const forcedFailure =
+      flags.uploadResult === "failed" || flagIsTrue(flags, "maliciousFile");
+    const error = unsupported
+      ? "仅支持单个 .zip 压缩包。"
+      : tooLarge
+        ? "作品压缩包不能超过 300 MB。"
+        : forcedFailure
+          ? "Mock 恶意文件扫描未通过，请更换文件。"
+          : "";
+    updatePortfolioWork(id, {
+      file: { name: nextFile.name, size: nextFile.size },
+      error,
+    });
+    audit("client.onboarding.portfolio_validated", {
+      portfolioId: id,
+      fileName: nextFile.name,
+      result: error ? "failed" : "passed",
+    });
+  }
 
   function submit(event: FormEvent) {
     event.preventDefault();
@@ -3007,12 +3093,45 @@ function AccountEntry({
       setStatus("error");
       return;
     }
-    if (mode === "register" && !terms) return;
+    if (mode === "register" && (!terms || !portfolioReady)) return;
     setStatus("loading");
     window.setTimeout(() => {
       setStatus(frozen || regionBlocked ? "error" : "success");
-      audit(`client.account.${mode}_mocked`, { country, result: frozen || regionBlocked ? "blocked" : "success" });
-      if (!frozen && !regionBlocked) notify(mode === "login" ? "Mock 登录成功。" : "Mock 注册完成，身份验证待开始。");
+      if (mode === "register" && !frozen && !regionBlocked) {
+        const mockReview = String(
+          flags.onboardingReview ?? (role === "super_admin" ? "approved" : "pending"),
+        );
+        const nextReviewStatus: OnboardingReviewStatus =
+          mockReview === "approved"
+            ? "approved"
+            : mockReview === "needs_more" || mockReview === "supplement"
+              ? "needs_more"
+              : mockReview === "rejected"
+                ? "rejected"
+                : "submitted";
+        setOnboardingStatus(nextReviewStatus);
+        audit("client.onboarding.application_submitted", {
+          country,
+          portfolioCount: portfolioWorks.length,
+          result: nextReviewStatus,
+        });
+        notify(
+          nextReviewStatus === "approved"
+            ? "入驻作品审核已通过，接单权限已开放。"
+            : nextReviewStatus === "needs_more"
+              ? "内容审核要求补充作品材料。"
+              : nextReviewStatus === "rejected"
+                ? "入驻申请未通过，请查看审核说明。"
+                : "入驻申请已提交，等待内容审核。",
+          nextReviewStatus === "rejected" ? "danger" : nextReviewStatus === "needs_more" ? "warning" : "success",
+        );
+      } else {
+        audit(`client.account.${mode}_mocked`, {
+          country,
+          result: frozen || regionBlocked ? "blocked" : "success",
+        });
+        if (!frozen && !regionBlocked) notify("Mock 登录成功。");
+      }
     }, 650);
   }
 
@@ -3082,15 +3201,178 @@ function AccountEntry({
               </select>
             </label>
             {mode === "register" ? (
-              <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-[#dce5e2] p-4">
-                <input
-                  type="checkbox"
-                  checked={terms}
-                  onChange={(event) => setTerms(event.target.checked)}
-                  className="mt-0.5 h-4 w-4 accent-[#1c6656]"
-                />
-                <span className="text-xs leading-5 text-[#687a75]">我已阅读并同意用户协议与隐私政策，且不会提交真实证件或生产凭据。</span>
-              </label>
+              <>
+                <section
+                  aria-labelledby="portfolio-onboarding-title"
+                  className="rounded-2xl border border-[#d6e1dd] bg-[#f8faf9] p-4 sm:p-5"
+                >
+                  <div className="flex items-start justify-between gap-4">
+                    <div>
+                      <h2
+                        id="portfolio-onboarding-title"
+                        className="flex items-center gap-2 text-sm font-bold text-[#244a40]"
+                      >
+                        <FileCheck2 className="h-4 w-4" aria-hidden />
+                        新人入驻作品审核
+                      </h2>
+                      <p className="mt-1 text-xs leading-5 text-[#6f807b]">
+                        提交 1–3 个历史创作作品。每个作品需填写说明并上传一个 ZIP，由内容审核人员决定通过、补充材料或拒绝。
+                      </p>
+                    </div>
+                    <StatusBadge
+                      status={
+                        onboardingStatus === "approved"
+                          ? "已通过"
+                          : onboardingStatus === "needs_more"
+                            ? "补充材料"
+                            : onboardingStatus === "rejected"
+                              ? "未通过"
+                              : onboardingStatus === "submitted"
+                                ? "待内容审核"
+                                : "待提交"
+                      }
+                    />
+                  </div>
+
+                  <div className="mt-4 space-y-3">
+                    {portfolioWorks.map((work, index) => (
+                      <article
+                        key={work.id}
+                        className="rounded-xl border border-[#dce5e2] bg-white p-4"
+                      >
+                        <div className="flex items-center justify-between gap-3">
+                          <p className="text-xs font-bold text-[#36574f]">
+                            历史作品 {index + 1}
+                          </p>
+                          {portfolioWorks.length > 1 ? (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setPortfolioWorks((current) =>
+                                  current.filter((item) => item.id !== work.id),
+                                )
+                              }
+                              className="rounded-md px-2 py-1 text-xs font-semibold text-[#8b4a40] hover:bg-[#fff0ee] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#b95345]"
+                            >
+                              移除
+                            </button>
+                          ) : null}
+                        </div>
+                        <label className="mt-3 block">
+                          <span className="text-xs font-semibold text-[#587069]">
+                            作品说明
+                          </span>
+                          <textarea
+                            value={work.description}
+                            onChange={(event) =>
+                              updatePortfolioWork(work.id, {
+                                description: event.target.value,
+                              })
+                            }
+                            rows={2}
+                            placeholder="至少 10 个字，说明作品类型、本人职责和创作时间"
+                            className="mt-1.5 w-full resize-none rounded-lg border border-[#cbd8d4] px-3 py-2 text-sm leading-5 outline-none placeholder:text-[#98a39f] focus:border-[#2b7667] focus:ring-2 focus:ring-[#2b7667]/15"
+                          />
+                        </label>
+                        <label className="mt-3 flex min-h-11 cursor-pointer items-center justify-between gap-3 rounded-lg border border-dashed border-[#b8ccc6] bg-[#f8fbfa] px-3 transition hover:border-[#6e9e92] focus-within:ring-2 focus-within:ring-[#2b7667]/20">
+                          <span className="flex min-w-0 items-center gap-2 text-xs font-semibold text-[#3e6259]">
+                            <UploadCloud className="h-4 w-4 shrink-0" aria-hidden />
+                            <span className="truncate">
+                              {work.file?.name ?? "选择单个 ZIP 作品包"}
+                            </span>
+                          </span>
+                          <span className="shrink-0 text-[11px] text-[#758681]">
+                            {work.file
+                              ? `${(work.file.size / 1024 / 1024).toFixed(1)} MB`
+                              : "≤ 300 MB"}
+                          </span>
+                          <input
+                            type="file"
+                            accept=".zip,application/zip"
+                            className="sr-only"
+                            onChange={(event) =>
+                              receivePortfolioFile(
+                                work.id,
+                                event.target.files?.[0],
+                              )
+                            }
+                          />
+                        </label>
+                        {work.error ? (
+                          <p
+                            role="alert"
+                            className="mt-2 text-xs font-semibold text-[#98463b]"
+                          >
+                            {work.error}
+                          </p>
+                        ) : work.file ? (
+                          <p className="mt-2 flex items-center gap-1.5 text-xs font-semibold text-[#296453]">
+                            <CheckCircle2 className="h-3.5 w-3.5" aria-hidden />
+                            格式、大小与恶意文件 Mock 校验通过
+                          </p>
+                        ) : null}
+                      </article>
+                    ))}
+                  </div>
+
+                  <div className="mt-3 flex items-center justify-between gap-3">
+                    <p className="text-[11px] text-[#7a8985]">
+                      已添加 {portfolioWorks.length} / 3 个作品
+                    </p>
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      disabled={portfolioWorks.length >= 3}
+                      onClick={() =>
+                        setPortfolioWorks((current) => [
+                          ...current,
+                          {
+                            id: `portfolio-${Date.now()}`,
+                            description: "",
+                            file: null,
+                            error: "",
+                          },
+                        ])
+                      }
+                    >
+                      添加作品
+                    </Button>
+                  </div>
+
+                  {onboardingStatus !== "draft" ? (
+                    <div
+                      role="status"
+                      className={`mt-4 rounded-xl border px-4 py-3 text-xs leading-5 ${
+                        onboardingStatus === "approved"
+                          ? "border-[#b9d8cb] bg-[#f0f8f4] text-[#28604f]"
+                          : onboardingStatus === "needs_more"
+                            ? "border-[#dec98e] bg-[#fff9e9] text-[#705818]"
+                            : onboardingStatus === "rejected"
+                              ? "border-[#e2b8b2] bg-[#fff1ef] text-[#8f4036]"
+                              : "border-[#cbded8] bg-[#f2f8f6] text-[#315e53]"
+                      }`}
+                    >
+                      {onboardingStatus === "approved"
+                        ? "内容审核已通过，接单权限已开放。"
+                        : onboardingStatus === "needs_more"
+                          ? "审核人员要求补充作品材料；原有作品会保留，可继续追加后重新提交。"
+                          : onboardingStatus === "rejected"
+                            ? "入驻申请未通过：作品与当前平台创作类型匹配度不足。可在 30 天后重新申请。"
+                            : "申请已进入内容审核队列；审核完成前不能申请或领取创作任务。"}
+                    </div>
+                  ) : null}
+                </section>
+
+                <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-[#dce5e2] p-4">
+                  <input
+                    type="checkbox"
+                    checked={terms}
+                    onChange={(event) => setTerms(event.target.checked)}
+                    className="mt-0.5 h-4 w-4 accent-[#1c6656]"
+                  />
+                  <span className="text-xs leading-5 text-[#687a75]">我已阅读并同意用户协议与隐私政策，确认历史作品可用于本次入驻审核，且不会提交真实证件或生产凭据。</span>
+                </label>
+              </>
             ) : null}
 
             {frozen ? (
@@ -3112,12 +3394,15 @@ function AccountEntry({
             <Button
               type="submit"
               className="w-full"
-              disabled={status === "loading" || (mode === "register" && !terms)}
+              disabled={
+                status === "loading" ||
+                (mode === "register" && (!terms || !portfolioReady))
+              }
             >
               {status === "loading" ? (
                 <><RefreshCw className="h-4 w-4 animate-spin" aria-hidden />校验中…</>
               ) : (
-                <><LogIn className="h-4 w-4" aria-hidden />{mode === "login" ? "进入 Demo 账户" : "创建 Demo 账户"}</>
+                <><LogIn className="h-4 w-4" aria-hidden />{mode === "login" ? "进入 Demo 账户" : "提交入驻申请"}</>
               )}
             </Button>
           </form>
@@ -3154,19 +3439,35 @@ function AccountEntry({
   );
 }
 
-type CreativeWorkspaceTab = "tasks" | "submission" | "review";
 type PersonalCenterTab = "account" | "security" | "wallet";
 
-const CREATIVE_WORKSPACE_TABS: ReadonlyArray<{
-  id: CreativeWorkspaceTab;
+type BatchAccess = "active" | "locked" | "revoked";
+
+interface CreativeBatchView {
+  id: string;
+  sourceUnitId?: string;
   label: string;
-  helper: string;
-  icon: IconType;
-}> = [
-  { id: "tasks", label: "我的任务", helper: "剧本与进度", icon: ClipboardCheck },
-  { id: "submission", label: "作品提交", helper: "ZIP 与版本", icon: UploadCloud },
-  { id: "review", label: "审核与申诉", helper: "结论与复核", icon: MessageSquareWarning },
-];
+  scope: string;
+  status: string;
+  normalPrice: number;
+  rejectedPrice: number;
+  delayedPrice: number;
+  deadline: string;
+  settlement: string;
+  access: BatchAccess;
+  script: string;
+  maxRevisions: number;
+  revisionsUsed: number;
+  reviewReasons?: readonly string[];
+  qualityScore?: number;
+}
+
+interface CreativeProjectView {
+  id: string;
+  title: string;
+  task: TaskView;
+  batches: CreativeBatchView[];
+}
 
 const PERSONAL_CENTER_TABS: ReadonlyArray<{
   id: PersonalCenterTab;
@@ -3184,51 +3485,539 @@ function CreativeWorkspace({
   submissionItems,
   appealedTaskIds,
   onAppeal,
+  legacy = false,
 }: {
   shared: SharedPageProps;
   submissionItems: SubmissionView[];
   appealedTaskIds: ReadonlySet<string>;
   onAppeal: (taskId: string) => void;
+  legacy?: boolean;
 }) {
-  const [tab, setTab] = useState<CreativeWorkspaceTab>("tasks");
+  const { role, user, taskItems, flags, timeZone, audit, notify } = shared;
+  const projects = useMemo<CreativeProjectView[]>(() => {
+    const statusPriority = (status: string) => {
+      if (/返修/.test(status)) return 0;
+      if (/创作/.test(status)) return 1;
+      if (/已分配/.test(status)) return 2;
+      if (/提交|审核/.test(status)) return 3;
+      if (/申诉/.test(status)) return 4;
+      return 5;
+    };
+    const unitStatusLabels: Record<string, string> = {
+      planned: "待放行",
+      ready_to_assign: "待分配",
+      assigned: "已分配",
+      in_progress: "创作中",
+      submitted: "已提交",
+      under_review: "审核中",
+      revision: "返修中",
+      approved: "已通过",
+      rejected: "未通过",
+      delayed: "已延期",
+      completed: "已完成",
+      cancelled: "已取消",
+    };
+    const settlementLabels: Record<string, string> = {
+      pending_effective: "待生效",
+      withdrawable: "可提现",
+      withdrawal_review: "提现审核中",
+      risk_frozen: "风险冻结",
+      on_chain: "链上处理中",
+      arrived: "已到账",
+      failed_pending: "失败待处理",
+    };
+    const centralizedProjects = creationProjects
+      .filter((project) => {
+        const units = productionUnits.filter(
+          (unit) => unit.projectId === project.id,
+        );
+        return (
+          role === "super_admin" ||
+          units.some((unit) => unit.assignedCreatorId === user.id)
+        );
+      })
+      .map((project) => {
+        const units = productionUnits
+          .filter((unit) => unit.projectId === project.id)
+          .sort((a, b) => a.sequence - b.sequence);
+        const currentUnit =
+          units.find((unit) => unit.id === project.currentUnitId) ?? units[0];
+        const syntheticTask: TaskView = {
+          id: project.id,
+          title: project.title,
+          summary: project.publicSummary,
+          type: "剧本创作",
+          status: unitStatusLabels[currentUnit?.status ?? "planned"] ?? "待放行",
+          reward: currentUnit?.pricing.normal.amount ?? 0,
+          deadline:
+            currentUnit?.deliveryDeadline ?? "2026-08-20T12:00:00Z",
+          deliveryAt:
+            currentUnit?.deliveryDeadline ?? "2026-08-28T12:00:00Z",
+          applicants: 0,
+          minStars: 0,
+          assignedTo: currentUnit?.assignedCreatorId ?? "",
+          maxRevisions: currentUnit?.maxRevisions ?? 2,
+          revisionsUsed: currentUnit?.revisionsUsed ?? 0,
+          appealDeadline: "",
+          deliveryFormats: ["ZIP"],
+          rightsVersion: "IP-TRANSFER-2026.03",
+          ndaVersion: "NDA-2026.07",
+          script: currentUnit?.script.fullScript ?? "",
+        };
+        return {
+          id: project.id,
+          title: project.title,
+          task: syntheticTask,
+          batches: units.map((unit) => {
+            const bill = productionUnitBills.find(
+              (item) => item.unitId === unit.id,
+            );
+            const review = productionUnitReviews.find(
+              (item) => item.unitId === unit.id,
+            );
+            const revoked = Boolean(
+              unit.scriptAccessRevokedAt ||
+                unit.scriptAccessRevocationReason ||
+                project.status === "terminated" ||
+                unit.status === "cancelled",
+            );
+            const released = Boolean(
+              unit.script.releasedAt && unit.script.fullScript,
+            );
+            const assignedToCurrent =
+              unit.assignedCreatorId === user.id ||
+              (role === "super_admin" &&
+                unit.assignedCreatorId === "creator-demo-all");
+            const access: BatchAccess = revoked
+              ? "revoked"
+              : released && assignedToCurrent
+                ? "active"
+                : "locked";
+            return {
+              id: unit.id,
+              sourceUnitId: unit.id,
+              label: unit.label,
+              scope:
+                unit.kind === "trial"
+                  ? unit.trialScope ?? "运营配置试稿范围"
+                  : `第 ${unit.episodeRange?.start ?? "—"}–${unit.episodeRange?.end ?? "—"} 集`,
+              status: unitStatusLabels[unit.status] ?? unit.status,
+              normalPrice: unit.pricing.normal.amount,
+              rejectedPrice: unit.pricing.rejected.amount,
+              delayedPrice: unit.pricing.delayed.amount,
+              deadline:
+                unit.deliveryDeadline ?? "2026-08-28T12:00:00Z",
+              settlement: bill
+                ? settlementLabels[bill.status] ?? bill.status
+                : "未生成",
+              access,
+              script: unit.script.fullScript,
+              maxRevisions: unit.maxRevisions,
+              revisionsUsed: unit.revisionsUsed,
+              reviewReasons: review?.structuredReasons,
+              qualityScore: review?.qualityScore,
+            };
+          }),
+        };
+      });
+    if (centralizedProjects.length) return centralizedProjects;
 
-  return (
-    <div>
-      <PageHeader
-        eyebrow="Creation workspace"
-        title="创作工作台"
-        description="在同一页面查看剧本与任务进度、提交单个 ZIP 作品包，并跟进审核或发起申诉。"
-        action={shared.role === "super_admin" ? <StatusBadge status="演示账号 · 全权限" /> : null}
-      />
-      <WorkspaceTabs
-        label="creative-workspace"
-        value={tab}
-        items={CREATIVE_WORKSPACE_TABS}
-        onChange={setTab}
-      />
+    return taskItems
+      .filter(
+        (task) =>
+          role === "super_admin" ||
+          task.assignedTo === user.id,
+      )
+      .sort((a, b) => statusPriority(a.status) - statusPriority(b.status))
+      .slice(0, 4)
+      .map((task, projectIndex) => {
+        const basePrice = Math.max(1200, task.reward || 1800);
+        const trialPrice = Math.round(basePrice * 0.2);
+        const nextDeadline = (() => {
+          const parsed = new Date(task.deliveryAt);
+          if (Number.isNaN(parsed.getTime())) return task.deliveryAt;
+          parsed.setUTCDate(parsed.getUTCDate() + 14);
+          return parsed.toISOString();
+        })();
+        const taskClosed = /失败|取消|终止/.test(task.status);
+        const currentSettlement = /申诉/.test(task.status)
+          ? "申诉冻结"
+          : /通过|完成/.test(task.status)
+            ? "待生效"
+            : /失败|拒绝/.test(task.status)
+              ? "未过审结算待生效"
+              : "未生成";
+        return {
+          id: `project-${task.id}`,
+          title: task.title,
+          task,
+          batches: [
+            {
+              id: "trial",
+              label: "试稿",
+              scope: "运营配置范围 · 1 集片段",
+              status: "已通过",
+              normalPrice: trialPrice,
+              rejectedPrice: Math.round(trialPrice * 0.25),
+              delayedPrice: Math.round(trialPrice * 0.8),
+              deadline: task.deadline,
+              settlement: "可提现",
+              access: taskClosed ? "revoked" : "active",
+              script: `【试稿范围】\n本次试稿用于确认人物语气、叙事节奏与格式规范。请按运营指定片段完成，并将全部交付内容整理为一个 ZIP 压缩包。\n\n${task.script}`,
+              maxRevisions: 1,
+              revisionsUsed: 0,
+            },
+            {
+              id: "batch-1",
+              label: "一卡",
+              scope: "第 1–10 集",
+              status: taskClosed ? "项目终止" : task.status,
+              normalPrice: basePrice,
+              rejectedPrice: Math.round(basePrice * 0.3),
+              delayedPrice: Math.round(basePrice * 0.82),
+              deadline: task.deliveryAt,
+              settlement: currentSettlement,
+              access: taskClosed ? "revoked" : "active",
+              script: `【一卡 · 第 1–10 集】\n本批次包含第 1 集至第 10 集，十集作为一个整体提交、审核与结算。ZIP 内请按集数建立清晰目录。\n\n${task.script}`,
+              maxRevisions: task.maxRevisions,
+              revisionsUsed: task.revisionsUsed,
+            },
+            {
+              id: "batch-2",
+              label: "二卡",
+              scope: "第 11–20 集",
+              status: projectIndex === 1 ? "已转交" : "待放行",
+              normalPrice: Math.round(basePrice * 1.08),
+              rejectedPrice: Math.round(basePrice * 0.32),
+              delayedPrice: Math.round(basePrice * 0.85),
+              deadline: nextDeadline,
+              settlement: "未生成",
+              access: projectIndex === 1 ? "revoked" : "locked",
+              script: `【二卡 · 第 11–20 集】\n本批次包含第 11 集至第 20 集。只有运营确认原作者续作并正式放行后，剧本正文才会开放。\n\n${task.script}`,
+              maxRevisions: 2,
+              revisionsUsed: 0,
+            },
+          ],
+        };
+      });
+  }, [role, taskItems, user.id]);
+  const initialProject = projects[0];
+  const [selectionKey, setSelectionKey] = useState(
+    () => `${initialProject?.id ?? ""}::${initialProject?.batches[1]?.id ?? "trial"}`,
+  );
+  const [showUtc, setShowUtc] = useState(false);
+  const [watermarkTime, setWatermarkTime] = useState(() => new Date());
+  const [trace, setTrace] = useState(() =>
+    Math.random().toString(36).slice(2, 8).toUpperCase(),
+  );
+  const [file, setFile] = useState<{ name: string; size: number } | null>(
+    null,
+  );
+  const [uploadPhase, setUploadPhase] = useState<
+    "idle" | "validating" | "ready" | "uploading" | "failed" | "success" | "duplicate"
+  >("idle");
+  const [validationError, setValidationError] = useState("");
+  const [submissionNote, setSubmissionNote] = useState("");
+  const [localVersions, setLocalVersions] = useState<
+    Record<string, SubmissionView[]>
+  >({});
+  const [appealOpen, setAppealOpen] = useState(false);
+  const [appealText, setAppealText] = useState("");
+  const inputRef = useRef<HTMLInputElement>(null);
 
-      <div
-        id="creative-workspace-tasks-panel"
-        role="tabpanel"
-        aria-labelledby="creative-workspace-tasks-tab"
-        hidden={tab !== "tasks"}
-      >
+  const [selectedProjectId, selectedBatchId] = selectionKey.split("::");
+  const selectedProject =
+    projects.find((project) => project.id === selectedProjectId) ?? projects[0];
+  const selectedBatch =
+    selectedProject?.batches.find((batch) => batch.id === selectedBatchId) ??
+    selectedProject?.batches[1] ??
+    selectedProject?.batches[0];
+  const batchKey =
+    selectedProject && selectedBatch
+      ? `${selectedProject.id}::${selectedBatch.id}`
+      : "";
+
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      setWatermarkTime(new Date());
+      setTrace(Math.random().toString(36).slice(2, 8).toUpperCase());
+    }, 8000);
+    return () => window.clearInterval(timer);
+  }, []);
+
+  const accountBlocked =
+    flags.accountFrozen ||
+    flags.scriptAccess === "frozen" ||
+    /冻结/.test(user.accountStatus);
+  const roleBlocked = role !== "creator" && role !== "super_admin";
+  const notAssigned =
+    Boolean(selectedProject) &&
+    role !== "super_admin" &&
+    selectedProject.task.assignedTo !== user.id;
+  const forcedExpired =
+    Boolean(flags.scriptAccessExpired) ||
+    flags.scriptAccess === "expired" ||
+    Boolean(flags.permissionDenied);
+  const effectiveAccess: BatchAccess =
+    accountBlocked || roleBlocked || notAssigned || forcedExpired
+      ? "revoked"
+      : selectedBatch?.access ?? "locked";
+  const accessReason =
+    effectiveAccess === "active"
+      ? "本人当前批次 · 可在线查看"
+      : effectiveAccess === "locked"
+        ? "后续批次尚未由运营放行"
+        : accountBlocked
+          ? "账号冻结，剧本权限已立即收回"
+          : notAssigned
+            ? "批次已转交其他创作者，剧本权限已立即收回"
+            : forcedExpired
+              ? "授权到期或 Mock 权限策略已收回"
+              : "项目换人或终止，剧本权限已立即收回";
+  const canSubmit = Boolean(
+    selectedBatch &&
+      effectiveAccess === "active" &&
+      (/已分配|创作|返修/.test(selectedBatch.status) ||
+        role === "super_admin"),
+  );
+  const centralizedVersions = selectedBatch?.sourceUnitId
+    ? productionSubmissionVersions
+        .filter(
+          (item) =>
+            item.unitId === selectedBatch.sourceUnitId &&
+            (role === "super_admin" || item.creatorId === user.id),
+        )
+        .map<SubmissionView>((item) => ({
+          id: item.id,
+          taskId: item.projectId,
+          creatorId: item.creatorId,
+          version: item.version,
+          fileName: item.file.name,
+          fileHash: item.file.sha256,
+          submittedAt: item.submittedAt,
+          status: SUBMISSION_STATUS_LABELS[item.status] ?? item.status,
+          note: item.note,
+        }))
+        .sort((a, b) => b.version - a.version)
+    : [];
+  const persistedVersions = centralizedVersions.length
+    ? centralizedVersions
+    : selectedProject && selectedBatch?.id === "batch-1"
+      ? submissionItems
+          .filter(
+            (item) =>
+              item.taskId === selectedProject.task.id &&
+              (role === "super_admin" ||
+                !item.creatorId ||
+                item.creatorId === user.id),
+          )
+          .sort((a, b) => b.version - a.version)
+      : [];
+  const trialExample: SubmissionView[] =
+    selectedProject &&
+    selectedBatch?.id === "trial" &&
+    centralizedVersions.length === 0
+      ? [
+          {
+            id: `${selectedProject.id}-trial-v1`,
+            taskId: selectedProject.task.id,
+            creatorId: user.id,
+            version: 1,
+            fileName: "试稿_叙事节奏与人物设定_V1.zip",
+            fileHash: "sha256:84af91c2…mock",
+            submittedAt: "2026-07-21T08:40:00Z",
+            status: "已通过",
+            note: "按试稿范围提交指定片段。",
+          },
+        ]
+      : [];
+  const versionHistory = [
+    ...(localVersions[batchKey] ?? []),
+    ...persistedVersions,
+    ...trialExample,
+  ];
+  const nextVersion =
+    Math.max(0, ...versionHistory.map((item) => item.version)) + 1;
+  const reviewOutcome = !selectedBatch
+    ? "等待提交"
+    : /通过|完成/.test(selectedBatch.status)
+      ? "审核通过"
+      : /返修/.test(selectedBatch.status)
+        ? "需要返修"
+        : /失败|拒绝|终止/.test(selectedBatch.status)
+          ? "未通过"
+          : /申诉/.test(selectedBatch.status)
+            ? "申诉复核中"
+            : /提交|审核/.test(selectedBatch.status)
+              ? "审核处理中"
+              : "等待提交";
+  const appealed = Boolean(
+    selectedProject && appealedTaskIds.has(selectedProject.task.id),
+  );
+  const canAppeal = Boolean(
+    selectedProject &&
+      selectedBatch &&
+      effectiveAccess !== "locked" &&
+      !appealed &&
+      (/失败|拒绝|终止/.test(selectedBatch.status) ||
+        (/返修/.test(selectedBatch.status) &&
+          selectedBatch.revisionsUsed >= selectedBatch.maxRevisions)),
+  );
+
+  useEffect(() => {
+    if (!selectedProject || !selectedBatch) return;
+    audit(
+      effectiveAccess === "active"
+        ? "client.script.accessed"
+        : "client.script.access_denied",
+      {
+        projectId: selectedProject.id,
+        batchId: selectedBatch.id,
+        reason: accessReason,
+      },
+    );
+  }, [
+    accessReason,
+    audit,
+    effectiveAccess,
+    selectedBatch,
+    selectedProject,
+  ]);
+
+  function receiveBatchFile(nextFile?: File) {
+    if (!nextFile || !selectedProject || !selectedBatch || !canSubmit) {
+      if (nextFile) {
+        audit("client.submission.denied", {
+          projectId: selectedProject?.id,
+          batchId: selectedBatch?.id,
+          reason: "batch_not_open_or_not_assigned",
+        });
+        notify("当前批次不可提交，请检查放行与剧本权限状态。", "danger");
+      }
+      return;
+    }
+    setFile({ name: nextFile.name, size: nextFile.size });
+    setUploadPhase("validating");
+    setValidationError("");
+    window.setTimeout(() => {
+      const unsupported = !/\.zip$/i.test(nextFile.name);
+      const tooLarge = nextFile.size > 500 * 1024 * 1024;
+      const forcedFailure =
+        flags.uploadResult === "failed" ||
+        flagIsTrue(flags, "maliciousFile");
+      if (unsupported || tooLarge || forcedFailure) {
+        setValidationError(
+          unsupported
+            ? "格式不符合要求：十集批次必须提交为一个 .zip 压缩包。"
+            : tooLarge
+              ? "文件超过 500 MB，请压缩后重新选择。"
+              : "Mock 恶意文件扫描未通过，请更换压缩包。",
+        );
+        setUploadPhase("failed");
+      } else {
+        setUploadPhase("ready");
+      }
+    }, 650);
+  }
+
+  function selectBatch(projectId: string, batchId: string) {
+    setSelectionKey(`${projectId}::${batchId}`);
+    setFile(null);
+    setUploadPhase("idle");
+    setValidationError("");
+    setSubmissionNote("");
+    setAppealText("");
+    if (inputRef.current) inputRef.current.value = "";
+  }
+
+  function submitBatchWork() {
+    if (!file || !selectedProject || !selectedBatch || !canSubmit) return;
+    setUploadPhase("uploading");
+    window.setTimeout(() => {
+      if (
+        flags.uploadResult === "duplicate" ||
+        flagIsTrue(flags, "duplicateSubmission")
+      ) {
+        setUploadPhase("duplicate");
+        audit("client.submission.duplicate_blocked", {
+          projectId: selectedProject.id,
+          batchId: selectedBatch.id,
+          fileName: file.name,
+        });
+        notify("重复 ZIP 已拦截，没有生成第二个版本。", "warning");
+        return;
+      }
+      if (flags.uploadResult === "failed") {
+        setUploadPhase("failed");
+        notify("Mock 上传失败，请重试。", "danger");
+        return;
+      }
+      const version: SubmissionView = {
+        id: `local-${Date.now()}`,
+        taskId: selectedProject.task.id,
+        creatorId: user.id,
+        version: nextVersion,
+        fileName: file.name,
+        fileHash: `sha256:${Math.random().toString(16).slice(2, 14)}…mock`,
+        submittedAt: new Date().toISOString(),
+        status: "已提交",
+        note: submissionNote || `${selectedBatch.label}完整批次作品已提交。`,
+      };
+      setLocalVersions((current) => ({
+        ...current,
+        [batchKey]: [version, ...(current[batchKey] ?? [])],
+      }));
+      setUploadPhase("success");
+      audit("client.submission.created", {
+        projectId: selectedProject.id,
+        batchId: selectedBatch.id,
+        version: nextVersion,
+        fileHash: version.fileHash,
+      });
+      notify(
+        `${selectedBatch.label} V${nextVersion} 已提交；历史版本保持不变。`,
+      );
+    }, 800);
+  }
+
+  function preventReaderShortcut(event: KeyboardEvent<HTMLDivElement>) {
+    if (
+      (event.ctrlKey || event.metaKey) &&
+      ["c", "s", "p"].includes(event.key.toLowerCase())
+    ) {
+      event.preventDefault();
+    }
+  }
+
+  function submitAppeal(event: FormEvent) {
+    event.preventDefault();
+    if (
+      !selectedProject ||
+      !selectedBatch ||
+      !canAppeal ||
+      appealText.trim().length < 10
+    ) {
+      return;
+    }
+    onAppeal(selectedProject.task.id);
+    setAppealOpen(false);
+    audit("client.appeal.submitted", {
+      projectId: selectedProject.id,
+      batchId: selectedBatch.id,
+      reasonLength: appealText.trim().length,
+    });
+    notify("批次申诉已提交，相关结算已冻结。", "warning");
+  }
+
+  if (legacy) {
+    return (
+      <div className="space-y-8">
         <Workbench {...shared} embedded />
-      </div>
-      <div
-        id="creative-workspace-submission-panel"
-        role="tabpanel"
-        aria-labelledby="creative-workspace-submission-tab"
-        hidden={tab !== "submission"}
-      >
-        <SubmissionPage {...shared} submissionItems={submissionItems} embedded />
-      </div>
-      <div
-        id="creative-workspace-review-panel"
-        role="tabpanel"
-        aria-labelledby="creative-workspace-review-tab"
-        hidden={tab !== "review"}
-      >
+        <SubmissionPage
+          {...shared}
+          submissionItems={submissionItems}
+          embedded
+        />
         <ReviewAppeal
           {...shared}
           appealedTaskIds={appealedTaskIds}
@@ -3236,6 +4025,838 @@ function CreativeWorkspace({
           embedded
         />
       </div>
+    );
+  }
+
+  if (!selectedProject || !selectedBatch) {
+    return (
+      <div>
+        <PageHeader
+          eyebrow="Creation workspace"
+          title="创作工作台"
+          description="项目、剧本批次、ZIP 提交与审核记录在同一工作台连续展示。"
+        />
+        <Surface>
+          <EmptyState
+            icon={ClipboardCheck}
+            title="暂无本人项目"
+            description="接受邀请或被运营选定后，试稿与十集剧本批次会显示在这里。"
+          />
+        </Surface>
+      </div>
+    );
+  }
+
+  const uploadPhaseContent = {
+    idle: {
+      label: "等待选择单个 ZIP",
+      tone: "text-[#667a74]",
+      icon: UploadCloud,
+    },
+    validating: {
+      label: "正在执行格式、大小与恶意文件 Mock 扫描…",
+      tone: "text-[#785e20]",
+      icon: RefreshCw,
+    },
+    ready: {
+      label: "校验通过，可以提交",
+      tone: "text-[#23634e]",
+      icon: CheckCircle2,
+    },
+    uploading: {
+      label: "上传中，请保持页面打开…",
+      tone: "text-[#785e20]",
+      icon: RefreshCw,
+    },
+    failed: {
+      label: "校验或上传失败",
+      tone: "text-[#9b4238]",
+      icon: AlertTriangle,
+    },
+    success: {
+      label: `V${Math.max(1, nextVersion - 1)} 提交成功`,
+      tone: "text-[#23634e]",
+      icon: CheckCircle2,
+    },
+    duplicate: {
+      label: "重复提交已拦截",
+      tone: "text-[#9b4238]",
+      icon: ShieldAlert,
+    },
+  }[uploadPhase];
+  const UploadPhaseIcon = uploadPhaseContent.icon;
+  const watermark = `${user.id} · ${
+    showUtc
+      ? `${watermarkTime.toISOString().replace("T", " ").slice(0, 19)} UTC`
+      : new Intl.DateTimeFormat("zh-CN", {
+          timeZone,
+          year: "numeric",
+          month: "2-digit",
+          day: "2-digit",
+          hour: "2-digit",
+          minute: "2-digit",
+          second: "2-digit",
+          hour12: false,
+        }).format(watermarkTime)
+  } · ${trace}`;
+
+  return (
+    <div className="creation-workbench">
+      <PageHeader
+        eyebrow="Creation workspace"
+        title="创作工作台"
+        description="按项目和剧本批次完成在线阅读、ZIP 提交、版本追踪、审核与申诉。"
+      />
+
+      <div
+        className="workbench-scroll overflow-x-auto pb-3"
+        role="region"
+        aria-label="创作工作台三栏内容，可横向滚动"
+        tabIndex={0}
+      >
+        <div className="workbench-layout grid min-w-[1160px] grid-cols-[250px_minmax(610px,1fr)_280px] items-start gap-5">
+          <nav
+            aria-label="项目与剧本批次"
+            className="workbench-nav sticky top-24 max-h-[calc(100vh-8rem)] overflow-y-auto rounded-2xl border border-[#d8e3df] bg-white"
+          >
+            <div className="workbench-nav__header border-b border-[#e1e8e6] px-4 py-4">
+              <p className="text-xs font-bold uppercase tracking-[0.12em] text-[#71827d]">
+                项目与批次
+              </p>
+              <p className="mt-1 text-xs leading-5 text-[#687570]">
+                按项目查看试稿与每 10 集创作批次。
+              </p>
+            </div>
+            <div className="workbench-nav__content space-y-3 p-3">
+              {projects.map((project) => (
+                <section
+                  key={project.id}
+                  aria-labelledby={`${project.id}-title`}
+                  className="workbench-project rounded-xl border border-[#e0e7e5] bg-[#fbfcfc] p-2"
+                >
+                  <div className="px-2 pb-2 pt-1">
+                    <p
+                      id={`${project.id}-title`}
+                      className="line-clamp-2 text-sm font-bold leading-5 text-[#294d44]"
+                    >
+                      {project.title}
+                    </p>
+                    <p className="mt-1 text-[11px] text-[#687570]">
+                      {project.task.id}
+                    </p>
+                  </div>
+                  <div className="space-y-1">
+                    {project.batches.map((batch) => {
+                      const selected =
+                        selectionKey === `${project.id}::${batch.id}`;
+                      return (
+                        <button
+                          key={batch.id}
+                          type="button"
+                          aria-pressed={selected}
+                          onClick={() => selectBatch(project.id, batch.id)}
+                          className={`workbench-batch ${selected ? "is-selected" : ""} w-full rounded-lg border px-3 py-2.5 text-left transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2b7667] ${
+                            selected
+                              ? "border-[#9cbdb4] bg-[#e8f1ee]"
+                              : "border-transparent bg-white hover:border-[#d4e0dc] hover:bg-[#f4f8f7]"
+                          }`}
+                        >
+                          <span className="flex items-center justify-between gap-2">
+                            <span className="text-xs font-bold text-[#285247]">
+                              {batch.label}
+                            </span>
+                            {batch.access === "revoked" ? (
+                              <LockKeyhole
+                                className="h-3.5 w-3.5 text-[#a15246]"
+                                aria-label="权限已收回"
+                              />
+                            ) : batch.access === "locked" ? (
+                              <LockKeyhole
+                                className="h-3.5 w-3.5 text-[#8a752c]"
+                                aria-label="待放行"
+                              />
+                            ) : (
+                              <CheckCircle2
+                                className="h-3.5 w-3.5 text-[#2d6b5b]"
+                                aria-label="已开放"
+                              />
+                            )}
+                          </span>
+                          <span className="mt-1 block text-[11px] text-[#687570]">
+                            {batch.scope}
+                          </span>
+                          <span className="mt-1.5 block text-[11px] font-semibold text-[#526b64]">
+                            {batch.status}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </section>
+              ))}
+            </div>
+          </nav>
+
+          <section aria-label="当前批次工作区" className="workbench-main min-w-0 space-y-5">
+            <Surface className="workbench-card workbench-summary-card p-5">
+              <div className="flex items-start justify-between gap-5">
+                <div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <StatusBadge status={selectedBatch.status} />
+                    <span className="text-xs font-semibold text-[#758681]">
+                      {selectedBatch.label} · {selectedBatch.scope}
+                    </span>
+                  </div>
+                  <h2 className="mt-3 text-lg font-bold text-[#1a4036]">
+                    {selectedProject.title}
+                  </h2>
+                  <p className="mt-2 text-sm leading-6 text-[#687a75]">
+                    每个批次由一名创作者整体完成，并以一个 ZIP 独立提交、审核与结算。
+                  </p>
+                </div>
+                <div className="workbench-meta-card shrink-0 rounded-xl border border-[#d8e2df] bg-[#f8faf9] px-4 py-3 text-right">
+                  <p className="text-[11px] text-[#788783]">当前执行者</p>
+                  <p className="mt-1 text-xs font-bold text-[#36574f]">
+                    {role === "super_admin" ? "全权限演示账号" : user.name}
+                  </p>
+                </div>
+              </div>
+            </Surface>
+
+            <Surface className="workbench-card workbench-script-card overflow-hidden">
+              <div className="workbench-card__header flex items-start justify-between gap-4 border-b border-[#e0e8e6] px-5 py-4">
+                <div>
+                  <h2 className="flex items-center gap-2 font-bold text-[#193d34]">
+                    <Eye className="h-4 w-4" aria-hidden />
+                    当前批次剧本
+                  </h2>
+                  <p className="mt-1 text-xs text-[#74837f]">
+                    在线查看 · 动态水印 · 禁止下载、复制与打印
+                  </p>
+                </div>
+                <StatusBadge
+                  status={
+                    effectiveAccess === "active"
+                      ? "权限有效"
+                      : effectiveAccess === "locked"
+                        ? "待放行"
+                        : "权限已收回"
+                  }
+                />
+              </div>
+
+              {effectiveAccess === "active" ? (
+                <div
+                  tabIndex={0}
+                  role="document"
+                  aria-label={`${selectedBatch.label}${selectedBatch.scope}受保护剧本`}
+                  onCopy={(event) => event.preventDefault()}
+                  onCut={(event) => event.preventDefault()}
+                  onContextMenu={(event) => event.preventDefault()}
+                  onDragStart={(event) => event.preventDefault()}
+                  onKeyDown={preventReaderShortcut}
+                  className="workbench-reader relative min-h-[430px] overflow-hidden bg-[#fffdf8] p-8 outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#2b7667]"
+                >
+                  <div
+                    aria-hidden
+                    className="workbench-watermark pointer-events-none absolute inset-0 z-10 grid select-none grid-cols-2 grid-rows-4 overflow-hidden opacity-[0.13]"
+                  >
+                    {Array.from({ length: 8 }).map((_, index) => (
+                      <span
+                        key={index}
+                        className="flex -rotate-[24deg] items-center justify-center whitespace-nowrap text-[10px] font-bold tracking-[0.08em] text-[#315b52]"
+                      >
+                        {watermark}
+                      </span>
+                    ))}
+                  </div>
+                  <div className="relative z-0 mx-auto max-w-2xl select-none">
+                    <div className="mb-7 border-b border-[#e6e0d3] pb-5">
+                      <p className="text-xs font-bold uppercase tracking-[0.15em] text-[#7b7465]">
+                        Confidential script · {selectedBatch.label}
+                      </p>
+                      <h3 className="mt-2 text-xl font-bold text-[#332f28]">
+                        {selectedProject.title}
+                      </h3>
+                      <p className="mt-2 text-xs text-[#827b6d]">
+                        授权用户：{user.id} · 追踪码：{trace}
+                      </p>
+                    </div>
+                    <div className="whitespace-pre-line text-[15px] leading-8 text-[#4c483f]">
+                      {selectedBatch.script}
+                    </div>
+                  </div>
+                </div>
+              ) : (
+                <div className="flex min-h-[360px] flex-col items-center justify-center px-8 text-center">
+                  <span
+                    className={`rounded-2xl p-4 ${
+                      effectiveAccess === "locked"
+                        ? "bg-[#faf5e7] text-[#806821]"
+                        : "bg-[#fff1ee] text-[#a0483a]"
+                    }`}
+                  >
+                    <LockKeyhole className="h-7 w-7" aria-hidden />
+                  </span>
+                  <h3 className="mt-5 text-lg font-bold text-[#563f36]">
+                    {effectiveAccess === "locked"
+                      ? "后续批次尚未开放"
+                      : "剧本正文权限已收回"}
+                  </h3>
+                  <p className="mt-2 max-w-md text-sm leading-6 text-[#796b65]">
+                    {accessReason}。任务、提交版本、审核、申诉及结算记录仍会保留，但页面不会加载任何剧本正文。
+                  </p>
+                  <div className="mt-5 rounded-xl border border-[#e1d6ca] bg-[#fffaf6] px-4 py-3 text-xs text-[#826d5c]">
+                    权限变化已写入 Mock 剧本访问审计
+                  </div>
+                </div>
+              )}
+
+              <div className="workbench-card__footer flex items-center justify-between gap-4 border-t border-[#e1e8e5] bg-[#f8faf9] px-5 py-4">
+                <p className="flex max-w-xl items-start gap-2 text-xs leading-5 text-[#6b7d77]">
+                  <Info className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
+                  换人或项目终止后，原执行者的剧本权限会立即收回。
+                </p>
+                <button
+                  type="button"
+                  onClick={() => setShowUtc((value) => !value)}
+                  className="shrink-0 rounded-lg border border-[#d4dfdc] bg-white px-3 py-2 text-xs font-semibold text-[#42655c] hover:bg-[#f2f6f5] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2b7667]"
+                >
+                  {showUtc ? "使用本地水印时间" : "使用 UTC 水印时间"}
+                </button>
+              </div>
+            </Surface>
+
+            <Surface className="workbench-card workbench-upload-card overflow-hidden">
+              <div className="workbench-card__header border-b border-[#e0e8e6] px-5 py-4">
+                <h2 className="flex items-center gap-2 font-bold text-[#1c4138]">
+                  <UploadCloud className="h-4 w-4" aria-hidden />
+                  {selectedBatch.label}作品提交
+                </h2>
+                <p className="mt-1 text-xs text-[#778681]">
+                  {selectedBatch.scope}整理为一个 ZIP；返修会新增版本，历史提交保留。
+                </p>
+              </div>
+
+              <div className="workbench-section-grid grid grid-cols-[minmax(0,1fr)_270px] gap-5 p-5">
+                <div>
+                  {!canSubmit ? (
+                    <div
+                      role="alert"
+                      className="mb-4 flex items-start gap-3 rounded-xl border border-[#e1d2a6] bg-[#fff9e9] p-4 text-sm text-[#765e21]"
+                    >
+                      <LockKeyhole
+                        className="mt-0.5 h-4 w-4 shrink-0"
+                        aria-hidden
+                      />
+                      当前状态为“{selectedBatch.status}”，不能新建提交；历史版本仍可查看。
+                    </div>
+                  ) : null}
+                  <div
+                    aria-disabled={!canSubmit}
+                    aria-busy={
+                      uploadPhase === "validating" ||
+                      uploadPhase === "uploading"
+                    }
+                    onDragOver={(event) => event.preventDefault()}
+                    onDrop={(event: DragEvent<HTMLDivElement>) => {
+                      event.preventDefault();
+                      receiveBatchFile(event.dataTransfer.files[0]);
+                    }}
+                    className={`workbench-dropzone ${file ? "has-file" : ""} ${!canSubmit ? "is-disabled" : ""} flex min-h-44 flex-col items-center justify-center rounded-xl border-2 border-dashed px-5 text-center transition ${
+                      file
+                        ? "border-[#7fa99f] bg-[#f6faf9]"
+                        : "border-[#c6d4d0] bg-[#fbfcfc]"
+                    }`}
+                  >
+                    <Upload className="h-6 w-6 text-[#2e695c]" aria-hidden />
+                    <p className="mt-3 max-w-md truncate text-sm font-bold text-[#2b5148]">
+                      {file
+                        ? file.name
+                        : `拖拽${selectedBatch.label}的单个 ZIP，或选择本地文件`}
+                    </p>
+                    <p className="mt-1.5 text-xs text-[#758580]">
+                      仅 .ZIP · 不超过 500 MB · 本地 Mock 校验
+                      {file
+                        ? ` · ${(file.size / 1024 / 1024).toFixed(1)} MB`
+                        : ""}
+                    </p>
+                    <input
+                      ref={inputRef}
+                      type="file"
+                      disabled={!canSubmit}
+                      accept=".zip,application/zip"
+                      className="sr-only"
+                      onChange={(event: ChangeEvent<HTMLInputElement>) =>
+                        receiveBatchFile(event.target.files?.[0])
+                      }
+                    />
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      className="mt-3"
+                      disabled={!canSubmit}
+                      onClick={() => inputRef.current?.click()}
+                    >
+                      选择 ZIP
+                    </Button>
+                  </div>
+                  <div
+                    role="status"
+                    aria-live="polite"
+                    aria-atomic="true"
+                    className={`workbench-upload-status mt-3 flex items-center gap-2 rounded-xl bg-[#f4f7f6] px-4 py-3 text-xs font-semibold ${uploadPhaseContent.tone}`}
+                  >
+                    <UploadPhaseIcon
+                      className={`h-4 w-4 ${
+                        uploadPhase === "validating" ||
+                        uploadPhase === "uploading"
+                          ? "animate-spin"
+                          : ""
+                      }`}
+                      aria-hidden
+                    />
+                    {uploadPhaseContent.label}
+                  </div>
+                  {validationError ? (
+                    <p
+                      role="alert"
+                      className="mt-2 text-xs font-semibold text-[#98463b]"
+                    >
+                      {validationError}
+                    </p>
+                  ) : null}
+                  <label className="mt-4 block">
+                    <span className="text-xs font-semibold text-[#45645c]">
+                      提交说明
+                    </span>
+                    <textarea
+                      value={submissionNote}
+                      onChange={(event) =>
+                        setSubmissionNote(event.target.value)
+                      }
+                      rows={3}
+                      disabled={!canSubmit}
+                      placeholder="说明本批次十集内容、修改点与需要审核关注的集数"
+                      className="mt-1.5 w-full resize-none rounded-xl border border-[#cbd8d4] p-3 text-sm leading-5 outline-none disabled:bg-[#f4f6f5] focus:border-[#2b7667] focus:ring-2 focus:ring-[#2b7667]/15"
+                    />
+                  </label>
+                  <div className="mt-4 flex justify-end gap-2">
+                    {uploadPhase === "failed" ||
+                    uploadPhase === "duplicate" ? (
+                      <Button
+                        variant="secondary"
+                        onClick={() => {
+                          setFile(null);
+                          setUploadPhase("idle");
+                          setValidationError("");
+                          if (inputRef.current) inputRef.current.value = "";
+                        }}
+                      >
+                        <RefreshCw className="h-4 w-4" aria-hidden />
+                        重试
+                      </Button>
+                    ) : null}
+                    <Button
+                      disabled={uploadPhase !== "ready" || !canSubmit}
+                      onClick={submitBatchWork}
+                    >
+                      <Send className="h-4 w-4" aria-hidden />
+                      提交 V{nextVersion}
+                    </Button>
+                  </div>
+                </div>
+
+                <div className="workbench-subpanel workbench-history rounded-xl border border-[#e0e7e5] bg-[#fbfcfc]">
+                  <div className="workbench-subpanel__header border-b border-[#e3e9e7] px-4 py-3">
+                    <h3 className="flex items-center gap-2 text-sm font-bold text-[#36574f]">
+                      <History className="h-4 w-4" aria-hidden />
+                      版本历史
+                    </h3>
+                  </div>
+                  {versionHistory.length ? (
+                    <ol className="max-h-[430px] divide-y divide-[#e5ebe9] overflow-y-auto">
+                      {versionHistory.map((version, index) => (
+                        <li key={version.id} className="p-4">
+                          <div className="flex items-start justify-between gap-2">
+                            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#e8f1ee] text-xs font-bold text-[#285c50]">
+                              V{version.version}
+                            </span>
+                            <StatusBadge
+                              status={
+                                index === 0 &&
+                                (localVersions[batchKey]?.length ?? 0) > 0
+                                  ? "最新提交"
+                                  : version.status
+                              }
+                            />
+                          </div>
+                          <p className="mt-3 truncate text-xs font-semibold text-[#36574f]">
+                            {version.fileName}
+                          </p>
+                          <p className="mt-1 text-[11px] text-[#687570]">
+                            {formatDate(version.submittedAt, timeZone)}
+                          </p>
+                          <p className="mt-2 truncate font-mono text-[11px] text-[#687570]">
+                            {version.fileHash}
+                          </p>
+                        </li>
+                      ))}
+                    </ol>
+                  ) : (
+                    <div className="px-5 py-10 text-center">
+                      <FileText
+                        className="mx-auto h-6 w-6 text-[#9ba8a4]"
+                        aria-hidden
+                      />
+                      <p className="mt-3 text-xs font-semibold text-[#71817d]">
+                        暂无提交版本
+                      </p>
+                    </div>
+                  )}
+                </div>
+              </div>
+            </Surface>
+
+            <Surface className="workbench-card workbench-review-card overflow-hidden">
+              <div className="workbench-card__header flex items-start justify-between gap-4 border-b border-[#e0e8e6] px-5 py-4">
+                <div>
+                  <h2 className="flex items-center gap-2 font-bold text-[#1c4138]">
+                    <MessageSquareWarning
+                      className="h-4 w-4"
+                      aria-hidden
+                    />
+                    审核结论与申诉
+                  </h2>
+                  <p className="mt-1 text-xs text-[#778681]">
+                    结论与结算均归属当前批次，后续续作由运营决定。
+                  </p>
+                </div>
+                <StatusBadge status={appealed ? "申诉中" : reviewOutcome} />
+              </div>
+              {appealed ? (
+                <div className="border-b border-[#d7d6e8] bg-[#f5f4fb] px-5 py-3 text-xs font-semibold text-[#555685]">
+                  本批次正在申诉复核，结算已冻结；复核结束前不会进入可提现余额。
+                </div>
+              ) : null}
+              <div className="workbench-section-grid grid grid-cols-[minmax(0,1fr)_250px] gap-5 p-5">
+                <div>
+                  <div className="grid grid-cols-2 gap-3">
+                    <div className="workbench-subpanel workbench-stat-card rounded-xl border border-[#e0e7e5] p-4">
+                      <p className="text-xs text-[#768681]">结构化结论</p>
+                      <p className="mt-2 text-sm font-bold text-[#35554d]">
+                        {reviewOutcome}
+                      </p>
+                      <p className="mt-2 text-xs leading-5 text-[#70807b]">
+                        {selectedBatch.reviewReasons?.length
+                          ? selectedBatch.reviewReasons.join("；")
+                          : reviewOutcome === "审核通过"
+                          ? "本批次十集已整体通过质量审核，将按正常价格生成独立账单。"
+                          : reviewOutcome === "需要返修"
+                            ? "第 4、7 集的人物动机与转场需要调整，返修时请重新提交完整 ZIP。"
+                            : reviewOutcome === "未通过"
+                              ? "本批次未达到项目叙事一致性要求，将按预先约定的未过审价格结算。"
+                              : "审核人员可逐集标记问题，但最终只形成一个批次级结论。"}
+                      </p>
+                    </div>
+                    <div className="workbench-subpanel workbench-stat-card rounded-xl border border-[#e0e7e5] p-4">
+                      <p className="text-xs text-[#768681]">返修与期限</p>
+                      <p className="mt-2 text-sm font-bold text-[#35554d]">
+                        已使用 {selectedBatch.revisionsUsed} /{" "}
+                        {selectedBatch.maxRevisions} 次
+                      </p>
+                      <p className="mt-2 text-xs leading-5 text-[#70807b]">
+                        当前期限：{formatDate(selectedBatch.deadline, timeZone)}
+                        {selectedBatch.qualityScore
+                          ? ` · 质量评分 ${selectedBatch.qualityScore.toFixed(1)} / 5`
+                          : ""}
+                      </p>
+                    </div>
+                  </div>
+
+                  <ol
+                    aria-label="当前批次履约时间线"
+                    className="mt-5 space-y-0"
+                  >
+                    {[
+                      {
+                        title: `${selectedBatch.label}剧本放行`,
+                        detail: `${selectedBatch.scope}仅对当前执行者开放`,
+                        done: effectiveAccess === "active",
+                      },
+                      {
+                        title: versionHistory.length
+                          ? `作品 V${versionHistory[0].version} 已提交`
+                          : "等待 ZIP 提交",
+                        detail: versionHistory.length
+                          ? "历史哈希与提交时间已保留"
+                          : "十集需作为一个完整压缩包提交",
+                        done: versionHistory.length > 0,
+                      },
+                      {
+                        title: reviewOutcome,
+                        detail:
+                          reviewOutcome === "审核通过"
+                            ? "已生成本批次独立结算"
+                            : "审核结果与后续运营决策分离",
+                        done: /通过|返修|未通过/.test(reviewOutcome),
+                      },
+                    ].map((item, index, items) => (
+                      <li key={`${item.title}-${index}`} className="flex gap-3">
+                        <div className="flex flex-col items-center">
+                          <span
+                            className={`mt-1 h-3 w-3 rounded-full border-2 ${
+                              item.done
+                                ? "border-[#2b7667] bg-[#2b7667]"
+                                : "border-[#c3b36e] bg-white"
+                            }`}
+                          />
+                          {index < items.length - 1 ? (
+                            <span className="h-14 w-px bg-[#dbe4e1]" />
+                          ) : null}
+                        </div>
+                        <div className="pb-5">
+                          <p className="text-xs font-bold text-[#34564e]">
+                            {item.title}
+                          </p>
+                          <p className="mt-1 text-[11px] text-[#687570]">
+                            {item.detail}
+                          </p>
+                        </div>
+                      </li>
+                    ))}
+                  </ol>
+                </div>
+
+                <aside
+                  aria-label="申诉资格"
+                  className="workbench-subpanel workbench-appeal-panel rounded-xl border border-[#e0e7e5] bg-[#fbfcfc] p-4"
+                >
+                  <h3 className="text-sm font-bold text-[#36574f]">
+                    申诉资格
+                  </h3>
+                  <dl className="mt-4 space-y-3 text-xs">
+                    <div className="flex justify-between gap-3">
+                      <dt className="text-[#71817d]">次数</dt>
+                      <dd className="font-semibold text-[#36574f]">
+                        {appealed ? "1 / 1" : "0 / 1"}
+                      </dd>
+                    </div>
+                    <div className="flex justify-between gap-3">
+                      <dt className="text-[#71817d]">有效期</dt>
+                      <dd className="font-semibold text-[#36574f]">
+                        {flagIsTrue(flags, "appealExpired")
+                          ? "已过期"
+                          : "剩余 36 小时"}
+                      </dd>
+                    </div>
+                    <div className="flex justify-between gap-3">
+                      <dt className="text-[#71817d]">结算</dt>
+                      <dd className="font-semibold text-[#36574f]">
+                        {appealed ? "冻结" : selectedBatch.settlement}
+                      </dd>
+                    </div>
+                  </dl>
+                  <Button
+                    className="mt-5 w-full"
+                    variant={canAppeal ? "primary" : "secondary"}
+                    disabled={!canAppeal || flagIsTrue(flags, "appealExpired")}
+                    onClick={() => setAppealOpen(true)}
+                  >
+                    {appealed
+                      ? "申诉已提交"
+                      : canAppeal
+                        ? "发起申诉"
+                        : "暂无申诉资格"}
+                  </Button>
+                  <p className="mt-3 text-[11px] leading-5 text-[#788783]">
+                    即使剧本权限已收回，仍可查看记录并在有效期内申诉。
+                  </p>
+                </aside>
+              </div>
+            </Surface>
+          </section>
+
+          <aside
+            aria-label="批次价格与履约摘要"
+            className="workbench-aside sticky top-24 space-y-4"
+          >
+            <Surface className="workbench-card workbench-price-card overflow-hidden">
+              <div className="workbench-card__header border-b border-[#e0e8e6] px-5 py-4">
+                <p className="text-xs font-bold uppercase tracking-[0.12em] text-[#71827d]">
+                  本批次合同价格
+                </p>
+                <h2 className="mt-1 font-bold text-[#1b4037]">
+                  {selectedBatch.label} · {selectedBatch.scope}
+                </h2>
+              </div>
+              <dl className="divide-y divide-[#e5ebe9]">
+                <div className="workbench-price-row workbench-price-row--primary px-5 py-4">
+                  <dt className="flex items-center gap-2 text-xs font-semibold text-[#667a74]">
+                    <CheckCircle2
+                      className="h-4 w-4 text-[#2d6b5b]"
+                      aria-hidden
+                    />
+                    正常报酬
+                  </dt>
+                  <dd className="mt-2 text-xl font-bold tracking-[-0.03em] text-[#174d40]">
+                    {formatMoney(selectedBatch.normalPrice)}
+                  </dd>
+                </div>
+                <div className="workbench-price-row px-5 py-4">
+                  <dt className="flex items-center gap-2 text-xs font-semibold text-[#667a74]">
+                    <ShieldAlert
+                      className="h-4 w-4 text-[#a24b40]"
+                      aria-hidden
+                    />
+                    未过审价格
+                  </dt>
+                  <dd className="mt-2 text-lg font-bold text-[#8b453b]">
+                    {formatMoney(selectedBatch.rejectedPrice)}
+                  </dd>
+                </div>
+                <div className="workbench-price-row px-5 py-4">
+                  <dt className="flex items-center gap-2 text-xs font-semibold text-[#667a74]">
+                    <Clock3
+                      className="h-4 w-4 text-[#8a6d24]"
+                      aria-hidden
+                    />
+                    延期交付价格
+                  </dt>
+                  <dd className="mt-2 text-lg font-bold text-[#755b20]">
+                    {formatMoney(selectedBatch.delayedPrice)}
+                  </dd>
+                </div>
+              </dl>
+              <div className="workbench-card__footer border-t border-[#e0e8e6] bg-[#f8faf9] px-5 py-3 text-[11px] leading-5 text-[#74847f]">
+                三档金额已在接受批次前固定，结算时不再议价。
+              </div>
+            </Surface>
+
+            <Surface className="workbench-card workbench-summary-side p-5">
+              <h2 className="font-bold text-[#1b4037]">履约摘要</h2>
+              <dl className="mt-4 space-y-4 text-xs">
+                <div>
+                  <dt className="text-[#788783]">交付截止</dt>
+                  <dd className="mt-1 font-bold leading-5 text-[#36574f]">
+                    {formatDate(selectedBatch.deadline, timeZone)}
+                  </dd>
+                  <button
+                    type="button"
+                    onClick={() => setShowUtc((value) => !value)}
+                    className="mt-1 font-semibold text-[#267060] underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2b7667]"
+                  >
+                    {showUtc
+                      ? "返回本地时间"
+                      : `UTC：${formatDate(selectedBatch.deadline, timeZone, true)}`}
+                  </button>
+                </div>
+                <div className="flex items-center justify-between gap-3">
+                  <dt className="text-[#788783]">批次结算</dt>
+                  <dd>
+                    <StatusBadge
+                      status={appealed ? "风险冻结" : selectedBatch.settlement}
+                    />
+                  </dd>
+                </div>
+                <div className="flex items-center justify-between gap-3">
+                  <dt className="text-[#788783]">剧本权限</dt>
+                  <dd>
+                    <StatusBadge
+                      status={
+                        effectiveAccess === "active"
+                          ? "有效"
+                          : effectiveAccess === "locked"
+                            ? "待放行"
+                            : "已收回"
+                      }
+                    />
+                  </dd>
+                </div>
+                <div className="flex items-center justify-between gap-3">
+                  <dt className="text-[#788783]">交付方式</dt>
+                  <dd className="font-bold text-[#36574f]">单个 ZIP</dd>
+                </div>
+              </dl>
+            </Surface>
+
+            <div
+              className={`workbench-state-card rounded-2xl border p-5 ${
+                effectiveAccess === "active"
+                  ? "border-[#cbded8] bg-[#f2f8f6]"
+                  : "border-[#e2c5bd] bg-[#fff4f1]"
+              }`}
+            >
+              {effectiveAccess === "active" ? (
+                <ShieldCheck
+                  className="h-5 w-5 text-[#2c675a]"
+                  aria-hidden
+                />
+              ) : (
+                <LockKeyhole
+                  className="h-5 w-5 text-[#9a4b40]"
+                  aria-hidden
+                />
+              )}
+              <h2
+                className={`mt-3 font-bold ${
+                  effectiveAccess === "active"
+                    ? "text-[#295348]"
+                    : "text-[#7e4037]"
+                }`}
+              >
+                权限状态
+              </h2>
+              <p
+                className={`mt-2 text-xs leading-5 ${
+                  effectiveAccess === "active"
+                    ? "text-[#627871]"
+                    : "text-[#805e58]"
+                }`}
+              >
+                {accessReason}。本页为演示环境，不会上传真实作品或触发真实资金操作。
+              </p>
+            </div>
+          </aside>
+        </div>
+      </div>
+
+      <Dialog
+        open={appealOpen}
+        title={`申诉 ${selectedBatch.label} 审核结论`}
+        description="每个剧本批次仅可申诉一次。提交后，本批次结算立即冻结等待独立复核。"
+        onClose={() => setAppealOpen(false)}
+        footer={
+          <>
+            <Button variant="secondary" onClick={() => setAppealOpen(false)}>
+              取消
+            </Button>
+            <Button
+              type="submit"
+              form="batch-appeal-form"
+              disabled={appealText.trim().length < 10}
+            >
+              提交申诉
+            </Button>
+          </>
+        }
+      >
+        <form id="batch-appeal-form" onSubmit={submitAppeal}>
+          <label className="block">
+            <span className="text-sm font-semibold text-[#36574f]">
+              申诉事实与证据
+            </span>
+            <textarea
+              autoFocus
+              value={appealText}
+              onChange={(event) => setAppealText(event.target.value)}
+              rows={5}
+              placeholder="至少 10 个字，请标明有争议的集数并引用对应任务要求"
+              className="mt-2 w-full resize-none rounded-xl border border-[#cbd8d4] p-3 text-sm leading-6 outline-none focus:border-[#2b7667] focus:ring-2 focus:ring-[#2b7667]/15"
+            />
+          </label>
+        </form>
+      </Dialog>
     </div>
   );
 }
@@ -3393,25 +5014,31 @@ export function ClientPortal({
       kycStatus: "已通过",
     };
 
-  const audit = (event: string, detail?: Record<string, unknown>) => {
-    const auditDetail = {
-      actorId: currentUser.id,
-      actorRole: role,
-      source: "client-demo",
-      ...detail,
-    };
-    const rejected = /(denied|blocked|failed|rejected|invalid|expired)/i.test(event);
-    onAudit?.(
-      event,
-      Object.entries(auditDetail)
-        .map(([key, value]) => `${key}=${String(value)}`)
-        .join(" · "),
-      rejected ? "warn" : "success",
-    );
-  };
-  const notify = (message: string, tone: "success" | "warning" | "danger" = "success") => {
-    setToast({ message, tone });
-  };
+  const audit = useCallback(
+    (event: string, detail?: Record<string, unknown>) => {
+      const auditDetail = {
+        actorId: currentUser.id,
+        actorRole: role,
+        source: "client-demo",
+        ...detail,
+      };
+      const rejected = /(denied|blocked|failed|rejected|invalid|expired)/i.test(event);
+      onAudit?.(
+        event,
+        Object.entries(auditDetail)
+          .map(([key, value]) => `${key}=${String(value)}`)
+          .join(" · "),
+        rejected ? "warn" : "success",
+      );
+    },
+    [currentUser.id, onAudit, role],
+  );
+  const notify = useCallback(
+    (message: string, tone: "success" | "warning" | "danger" = "success") => {
+      setToast({ message, tone });
+    },
+    [],
+  );
 
   const shared: SharedPageProps = {
     role,

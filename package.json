@@ -7,7 +7,7 @@
   },
   "scripts": {
     "dev": "next dev --webpack",
-    "build": "next build --webpack",
+    "build": "next build --webpack && vinext build",
     "start": "next start",
     "test": "node --experimental-strip-types --test tests/core-state.test.mjs",
     "test:ui": "node --test tests/ui-contract.test.mjs",

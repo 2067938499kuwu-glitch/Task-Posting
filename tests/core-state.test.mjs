@@ -6,8 +6,13 @@ import {
   appeals,
   balances,
   bills,
+  creationProjects,
   creators,
   invitations,
+  onboardingApplications,
+  productionSubmissionVersions,
+  productionUnitBills,
+  productionUnits,
   rolePermissions,
   submissionVersions,
   tasks,
@@ -19,11 +24,19 @@ import {
   appendRevisionVersion,
   applyWithdrawalCallbackIdempotently,
   canAccessScript,
+  canAccessProductionUnitScript,
+  checkProductionEligibility,
   checkRolePermission,
+  decideProductionContinuation,
   expireInvitationsAndOpenPublicPool,
   fileAppealAndFreezeSettlement,
   requestWithdrawalIdempotently,
+  reviewOnboardingApplication,
+  reviewProductionUnitSubmission,
   selectPublicApplicant,
+  settleProductionUnit,
+  submitOnboardingApplication,
+  submitProductionUnitZip,
 } from "../lib/mock-engine.ts";
 
 const byId = (items, id) => {
@@ -70,6 +83,288 @@ test("全权限演示账号可覆盖邀请、申请与提现，所有任务仅�
     ),
     true,
   );
+});
+
+test("剧本项目由付费试稿和每十集一个批次组成，并逐项明确三种价格", () => {
+  const project = byId(creationProjects, "project-script-001");
+  const units = productionUnits
+    .filter((unit) => unit.projectId === project.id)
+    .sort((left, right) => left.sequence - right.sequence);
+
+  assert.equal(units[0].kind, "trial");
+  assert.ok(units[0].trialScope);
+  assert.deepEqual(
+    units.slice(1).map((unit) => unit.episodeRange),
+    [
+      { start: 1, end: 10 },
+      { start: 11, end: 20 },
+      { start: 21, end: 30 },
+    ],
+  );
+  assert.deepEqual(
+    units.slice(1).map((unit) => unit.label),
+    ["一卡", "二卡", "三卡"],
+  );
+  for (const unit of units) {
+    assert.ok(unit.pricing.normal.amount > 0);
+    assert.ok(unit.pricing.rejected.amount >= 0);
+    assert.ok(unit.pricing.delayed.amount >= 0);
+    assert.equal(unit.pricing.normal.currency, "USDC");
+    assert.equal(unit.pricing.rejected.currency, "USDC");
+    assert.equal(unit.pricing.delayed.currency, "USDC");
+  }
+  const trialBill = byId(productionUnitBills, "production-bill-trial-001");
+  assert.equal(trialBill.unitId, units[0].id);
+  assert.equal(trialBill.amount.amount, units[0].pricing.normal.amount);
+
+  for (const [status, outcome, priceKey] of [
+    ["approved", "approved", "normal"],
+    ["rejected", "rejected", "rejected"],
+    ["delayed", "delayed", "delayed"],
+  ]) {
+    const settlement = settleProductionUnit({
+      unit: {
+        ...units[0],
+        status,
+        continuationDecision: "pending",
+      },
+      bills: [],
+      outcome,
+      createdAt: "2026-07-29T07:00:00.000Z",
+      billId: `bill-price-${outcome}`,
+    });
+    assert.equal(settlement.ok, true);
+    assert.equal(
+      settlement.value.bill.amount.amount,
+      units[0].pricing[priceKey].amount,
+    );
+  }
+});
+
+test("每个试稿或十集批次只提交一个 ZIP，返修追加版本而不覆盖历史", () => {
+  const unit = {
+    ...byId(productionUnits, "unit-script-001-batch-01"),
+    status: "revision",
+    revisionsUsed: 0,
+  };
+  const history = productionSubmissionVersions.filter(
+    (version) => version.unitId === unit.id,
+  );
+  const snapshot = structuredClone(history);
+  const submitted = submitProductionUnitZip({
+    unit,
+    versions: history,
+    creatorId: "creator-demo-all",
+    file: {
+      name: "逆光而行_一卡_01-10集_v2.zip",
+      mimeType: "application/zip",
+      sizeBytes: 18_980_120,
+      sha256: "mock-script-batch-001-v2",
+      scanResult: "clean",
+    },
+    note: "根据审核意见整体修订一卡内容。",
+    submittedAt: "2026-07-29T08:00:00.000Z",
+    versionId: "production-submission-batch-01-v2",
+  });
+
+  assert.equal(submitted.ok, true);
+  assert.equal(submitted.value.versions.length, history.length + 1);
+  assert.deepEqual(history, snapshot);
+  assert.equal(
+    submitted.value.appendedVersion.supersedesVersionId,
+    history[0].id,
+  );
+  assert.equal(submitted.value.appendedVersion.version, 2);
+
+  const perEpisodeFile = submitProductionUnitZip({
+    unit,
+    versions: history,
+    creatorId: "creator-demo-all",
+    file: {
+      name: "第01集.docx",
+      mimeType:
+        "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+      sizeBytes: 320_000,
+      sha256: "mock-single-episode-file",
+      scanResult: "clean",
+    },
+    note: "尝试单独提交一集。",
+    submittedAt: "2026-07-29T08:01:00.000Z",
+  });
+  assert.equal(perEpisodeFile.ok, false);
+  assert.equal(perEpisodeFile.code, "INVALID_FILE_TYPE");
+});
+
+test("审核只给质量结论，运营决定换人且已通过批次账单保持不变", () => {
+  const project = byId(creationProjects, "project-script-001");
+  const batch = {
+    ...byId(productionUnits, "unit-script-001-batch-01"),
+    status: "submitted",
+  };
+  const batchVersions = productionSubmissionVersions.filter(
+    (version) => version.unitId === batch.id,
+  );
+  const operatorReviewAttempt = reviewProductionUnitSubmission({
+    unit: batch,
+    versions: batchVersions,
+    reviews: [],
+    submissionVersionId: batchVersions[0].id,
+    reviewerId: "staff-ops-01",
+    role: "task_operator",
+    decision: "approved",
+    structuredReasons: ["测试越权审核"],
+    qualityScore: 4.5,
+    decidedAt: "2026-07-29T08:55:00.000Z",
+  });
+  assert.equal(operatorReviewAttempt.ok, false);
+  assert.equal(operatorReviewAttempt.code, "PERMISSION_DENIED");
+
+  const reviewed = reviewProductionUnitSubmission({
+    unit: batch,
+    versions: batchVersions,
+    reviews: [],
+    submissionVersionId: batchVersions[0].id,
+    reviewerId: "staff-review-01",
+    role: "content_reviewer",
+    decision: "approved",
+    structuredReasons: ["十集内容完整", "人物线与批次要求一致"],
+    qualityScore: 4.6,
+    decidedAt: "2026-07-29T08:56:00.000Z",
+  });
+  assert.equal(reviewed.ok, true);
+  assert.equal(reviewed.value.unit.status, "approved");
+  assert.equal(
+    "continuationDecision" in reviewed.value.review,
+    false,
+  );
+
+  const trial = {
+    ...byId(productionUnits, "unit-script-001-trial"),
+    continuationDecision: "pending",
+  };
+  const settled = settleProductionUnit({
+    unit: trial,
+    bills: [],
+    outcome: "approved",
+    createdAt: "2026-07-29T09:00:00.000Z",
+    billId: "production-bill-test-trial",
+  });
+  assert.equal(settled.ok, true);
+  assert.equal(settled.value.bill.amount.amount, trial.pricing.normal.amount);
+  const billSnapshot = structuredClone(settled.value.bill);
+
+  const reassigned = decideProductionContinuation({
+    project,
+    units: productionUnits.map((unit) =>
+      unit.id === trial.id ? trial : unit,
+    ),
+    currentUnitId: trial.id,
+    decision: "reassign",
+    replacementCreatorId: "creator-003",
+    operatorId: "staff-ops-01",
+    role: "task_operator",
+    decidedAt: "2026-07-29T09:05:00.000Z",
+  });
+  assert.equal(reassigned.ok, true);
+  assert.equal(reassigned.value.currentUnit.continuationDecision, "reassign");
+  assert.equal(
+    reassigned.value.currentUnit.scriptAccessRevocationReason,
+    "reassigned",
+  );
+  assert.equal(reassigned.value.nextUnit?.assignedCreatorId, "creator-003");
+  assert.equal(reassigned.value.nextUnit?.status, "assigned");
+  assert.deepEqual(settled.value.bill, billSnapshot);
+
+  const formerCreatorAccess = canAccessProductionUnitScript({
+    unit: reassigned.value.currentUnit,
+    creator: byId(creators, "creator-demo-all"),
+    now: "2026-07-29T09:06:00.000Z",
+    trackingCode: "REVOKED-01",
+  });
+  assert.equal(formerCreatorAccess.allowed, false);
+  assert.equal(formerCreatorAccess.reason, "ACCESS_REVOKED");
+
+  const reviewerCannotReassign = decideProductionContinuation({
+    project,
+    units: productionUnits.map((unit) =>
+      unit.id === trial.id ? trial : unit,
+    ),
+    currentUnitId: trial.id,
+    decision: "reassign",
+    replacementCreatorId: "creator-003",
+    operatorId: "staff-review-01",
+    role: "content_reviewer",
+    decidedAt: "2026-07-29T09:07:00.000Z",
+  });
+  assert.equal(reviewerCannotReassign.ok, false);
+  assert.equal(reviewerCannotReassign.code, "PERMISSION_DENIED");
+});
+
+test("内容审核负责新人历史作品准入，可通过、要求补充材料或拒绝", () => {
+  const application = {
+    ...byId(onboardingApplications, "onboarding-creator-001"),
+    status: "draft",
+  };
+  const creator = byId(creators, "creator-001");
+  const submitted = submitOnboardingApplication({
+    application,
+    creator,
+    submittedAt: "2026-07-29T10:00:00.000Z",
+  });
+  assert.equal(submitted.ok, true);
+  assert.equal(submitted.value.application.status, "pending_review");
+  assert.equal(submitted.value.application.works.length, 2);
+  assert.equal(
+    submitted.value.application.works.every(
+      (work) =>
+        work.file.mimeType === "application/zip" &&
+        work.file.name.endsWith(".zip"),
+    ),
+    true,
+  );
+  const pendingEligibility = checkProductionEligibility(
+    submitted.value.creator,
+  );
+  assert.equal(pendingEligibility.ok, false);
+  assert.equal(pendingEligibility.code, "ONBOARDING_NOT_APPROVED");
+
+  const operatorAttempt = reviewOnboardingApplication({
+    ...submitted.value,
+    reviewerId: "staff-ops-01",
+    role: "task_operator",
+    decision: "approved",
+    reviewedAt: "2026-07-29T10:05:00.000Z",
+  });
+  assert.equal(operatorAttempt.ok, false);
+  assert.equal(operatorAttempt.code, "PERMISSION_DENIED");
+
+  const supplement = reviewOnboardingApplication({
+    ...submitted.value,
+    reviewerId: "staff-review-01",
+    role: "content_reviewer",
+    decision: "supplement_requested",
+    reason: "请补充一份可体现连续十集结构能力的历史作品。",
+    reviewedAt: "2026-07-29T10:06:00.000Z",
+  });
+  assert.equal(supplement.ok, true);
+  assert.equal(supplement.value.application.status, "supplement_requested");
+  assert.equal(supplement.value.creator.onboardingStatus, "supplement_requested");
+
+  const approved = reviewOnboardingApplication({
+    ...submitted.value,
+    reviewerId: "staff-review-01",
+    role: "content_reviewer",
+    decision: "approved",
+    reviewedAt: "2026-07-29T10:07:00.000Z",
+  });
+  assert.equal(approved.ok, true);
+  assert.equal(approved.value.creator.onboardingStatus, "approved");
+  const admittedCreator = {
+    ...approved.value.creator,
+    accountStatus: "normal",
+    kycStatus: "passed",
+  };
+  assert.equal(checkProductionEligibility(admittedCreator).ok, true);
 });
 
 test("多人接受同一邀请时只有首位成功，后续领取不能覆盖", () => {
