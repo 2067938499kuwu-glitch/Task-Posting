@@ -3,6 +3,7 @@
 import {
   applications as sharedApplications,
   auditLogs as sharedAuditEvents,
+  bills as sharedBills,
   creators as sharedCreators,
   invitations as sharedInvitations,
   riskEvents as sharedRiskEvents,
@@ -53,7 +54,6 @@ import {
   Star,
   UserCheck,
   UserCog,
-  UserRoundSearch,
   Users,
   WalletCards,
   X,
@@ -103,12 +103,12 @@ export interface AdminPortalProps {
 type PageId =
   | "dashboard"
   | "tasks"
-  | "candidates"
-  | "review"
   | "users"
   | "settlement"
   | "risk"
   | "permissions";
+
+type TaskManagementTab = "tasks" | "assignment" | "review";
 
 type Permission =
   | "task.write"
@@ -224,23 +224,9 @@ const navigation: Array<{
   {
     id: "tasks",
     label: "任务管理",
-    description: "创建、发布与取消",
+    description: "创建、分配与内容审核",
     icon: ListChecks,
-    roles: ["operations", "super_admin"],
-  },
-  {
-    id: "candidates",
-    label: "邀请与申请者",
-    description: "邀请、选人与原子锁定",
-    icon: UserRoundSearch,
-    roles: ["operations", "super_admin"],
-  },
-  {
-    id: "review",
-    label: "内容审核台",
-    description: "版本、评分与结论",
-    icon: ClipboardCheck,
-    roles: ["content_reviewer", "super_admin"],
+    roles: ["operations", "content_reviewer", "super_admin"],
   },
   {
     id: "users",
@@ -799,6 +785,7 @@ export function AdminPortal({
   const nextAuditId = useRef(externalAudits.length + 1);
 
   const sourceTasks = sharedTasks as unknown as ReadonlyArray<Record<string, unknown>>;
+  const sourceBills = sharedBills as unknown as ReadonlyArray<Record<string, unknown>>;
   const sourceCreators = sharedCreators as unknown as ReadonlyArray<Record<string, unknown>>;
   const sourceApplications = sharedApplications as unknown as ReadonlyArray<Record<string, unknown>>;
   const sourceWithdrawals = sharedWithdrawals as unknown as ReadonlyArray<Record<string, unknown>>;
@@ -914,6 +901,7 @@ export function AdminPortal({
   }, [sourceWallets, sourceWithdrawals]);
 
   const [taskRows, setTaskRows] = useState<TaskRow[]>(normalizedTasks);
+  const [taskManagementTab, setTaskManagementTab] = useState<TaskManagementTab>("tasks");
   const [taskQuery, setTaskQuery] = useState("");
   const [taskStatusFilter, setTaskStatusFilter] = useState("全部状态");
   const [taskPage, setTaskPage] = useState(1);
@@ -1068,10 +1056,6 @@ export function AdminPortal({
         return renderDashboard();
       case "tasks":
         return renderTaskManagement();
-      case "candidates":
-        return renderCandidates();
-      case "review":
-        return renderReview();
       case "users":
         return renderUsers();
       case "settlement":
@@ -1086,25 +1070,58 @@ export function AdminPortal({
   };
 
   function renderDashboard() {
-    const total = Math.max(taskRows.length, 8);
-    const pendingSelection = taskRows.filter((task) => task.status === "待选人").length || 3;
-    const creating = taskRows.filter((task) => task.status === "创作中").length || 6;
-    const pendingReview =
-      taskRows.filter((task) => ["已提交", "审核中"].includes(task.status)).length || 4;
-    const highRisk =
-      normalizedWithdrawals.filter((withdrawal) => /高风险|冻结/.test(withdrawal.riskResult)).length || 2;
-    const queue = [
-      { label: "待选人", value: pendingSelection, meta: "最久等待 18 小时", tone: "warning" as BadgeTone },
-      { label: "创作中", value: creating, meta: "2 项将在 24 小时内到期", tone: "info" as BadgeTone },
-      { label: "待内容审核", value: pendingReview, meta: "SLA 内 3 项", tone: "purple" as BadgeTone },
-      { label: "待财务结算", value: 5, meta: "合计 $4,820", tone: "success" as BadgeTone },
-    ];
+    const publishedTasks = taskRows.filter(
+      (task) => !["草稿", "待发布审核", "已取消"].includes(task.status),
+    );
+    const productionStatuses = new Set(["已分配", "创作中", "返修中"]);
+    const reviewStatuses = new Set(["已提交", "审核中"]);
+    const activeStatuses = new Set([
+      "邀请中",
+      "申请中",
+      "待选人",
+      "已分配",
+      "创作中",
+      "已提交",
+      "审核中",
+      "返修中",
+      "申诉中",
+    ]);
+    const productionTasks = taskRows.filter((task) => productionStatuses.has(task.status));
+    const pendingReviewTasks = taskRows.filter((task) => reviewStatuses.has(task.status));
+    const activeTasks = taskRows.filter((task) => activeStatuses.has(task.status)).slice(0, 6);
+    const pendingSettlementAmount = sourceBills.reduce((sum, bill) => {
+      const status = readString(bill, "status");
+      if (["arrived", "not_generated"].includes(status)) return sum;
+      return sum + readNumber(readRecord(bill, "amount"), "amount", readNumber(bill, "amount", 0));
+    }, 0);
+    const settledAmount = normalizedWithdrawals
+      .filter((withdrawal) => withdrawal.status === "已到账")
+      .reduce((sum, withdrawal) => sum + withdrawal.amount, 0);
+    const creatorsWithHistory = normalizedCreators.filter((creator) => creator.completed > 0);
+    const average = (values: number[]) =>
+      values.length ? Math.round(values.reduce((sum, value) => sum + value, 0) / values.length) : 0;
+    const onTimeRate = average(creatorsWithHistory.map((creator) => creator.onTimeRate));
+    const firstPassRate = average(creatorsWithHistory.map((creator) => creator.firstPassRate));
+    const revisionRate = average(creatorsWithHistory.map((creator) => creator.revisionRate));
+    const completedTasks = publishedTasks.filter((task) => ["已完成", "已通过"].includes(task.status)).length;
+    const failedTasks = publishedTasks.filter((task) => task.status === "失败").length;
+    const completionRate =
+      completedTasks + failedTasks > 0
+        ? Math.round((completedTasks / (completedTasks + failedTasks)) * 100)
+        : 0;
+    const qualityScore = Math.round(
+      onTimeRate * 0.4 + firstPassRate * 0.4 + (100 - revisionRate) * 0.2,
+    );
+    const creatorName = (creatorId?: string) =>
+      normalizedCreators.find((creator) => creator.id === creatorId)?.name ??
+      (creatorId ? creatorId : "待分配");
+
     return (
       <div className="space-y-6">
         <SectionHeader
           eyebrow="Global operations"
           title="运营看板"
-          description="跨角色工作队列与核心履约指标。所有数值均为本地 Mock 数据，不代表真实业务。"
+          description="聚焦任务规模、制作与审核进度、结算金额和履约质量。所有数值均为本地 Mock 数据。"
           action={
             <button
               type="button"
@@ -1118,58 +1135,103 @@ export function AdminPortal({
             </button>
           }
         />
-        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-6">
-          <MetricCard label="已发布任务" value={String(total)} detail="较上周 +12%" icon={FileCheck2} />
+        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
           <MetricCard
-            label="待选人"
-            value={String(pendingSelection)}
-            detail="1 项临近申请截止"
-            icon={UserCheck}
-            tone="warning"
+            label="已发布任务"
+            value={String(publishedTasks.length)}
+            detail={`全部任务 ${taskRows.length} 项`}
+            icon={FileCheck2}
           />
-          <MetricCard label="创作中" value={String(creating)} detail="按时率 94.2%" icon={Pencil} />
           <MetricCard
-            label="待审核"
-            value={String(pendingReview)}
-            detail="平均等待 3.4 小时"
+            label="正在制作"
+            value={String(productionTasks.length)}
+            detail="含已分配、创作与返修"
+            icon={Pencil}
+          />
+          <MetricCard
+            label="待审核任务"
+            value={String(pendingReviewTasks.length)}
+            detail="含已提交与审核中"
             icon={ClipboardCheck}
             tone="warning"
           />
-          <MetricCard label="待结算" value="$4,820" detail="5 笔待复核" icon={WalletCards} />
           <MetricCard
-            label="风险事件"
-            value={String(highRisk + 2)}
-            detail="2 项需人工处置"
-            icon={ShieldAlert}
-            tone="danger"
+            label="待结算金额"
+            value={formatMoney(pendingSettlementAmount)}
+            detail="含待生效与风险冻结"
+            icon={WalletCards}
+            tone="warning"
+          />
+          <MetricCard
+            label="已结算金额"
+            value={formatMoney(settledAmount)}
+            detail="以模拟到账记录计"
+            icon={CheckCircle2}
           />
         </div>
 
-        <div className="grid gap-5 xl:grid-cols-[1.22fr_.78fr]">
+        <div className="grid gap-5 xl:grid-cols-[1.45fr_.55fr]">
           <section className={cn(cardClass, "overflow-hidden")}>
             <div className="flex items-center justify-between border-b border-[#e5e9e7] px-5 py-4">
               <div>
-                <h3 className="font-bold text-[#1b2923]">当前工作队列</h3>
-                <p className="mt-0.5 text-xs text-[#75817c]">按业务时效与风险优先级排序</p>
+                <h3 className="font-bold text-[#1b2923]">当前正在进行的任务</h3>
+                <p className="mt-0.5 text-xs text-[#75817c]">从邀请、选人到创作、审核与申诉的在途任务</p>
               </div>
-              <Badge tone="neutral">MOCK</Badge>
+              <button
+                type="button"
+                className={buttonStyles.quiet}
+                onClick={() => {
+                  setActivePage("tasks");
+                  setTaskManagementTab("tasks");
+                }}
+              >
+                进入任务管理
+                <ArrowRight className="h-4 w-4" />
+              </button>
             </div>
-            <div className="divide-y divide-[#edf0ee]">
-              {queue.map((item) => (
-                <div key={item.label} className="flex items-center gap-4 px-5 py-4 hover:bg-[#fafcfb]">
-                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#f1f5f3] text-sm font-bold text-[#30443b]">
-                    {item.value}
-                  </div>
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-center gap-2">
-                      <p className="font-semibold text-[#24332d]">{item.label}</p>
-                      <Badge tone={item.tone}>{item.value > 4 ? "需关注" : "队列正常"}</Badge>
-                    </div>
-                    <p className="mt-1 text-xs text-[#77837e]">{item.meta}</p>
-                  </div>
-                  <ArrowRight className="h-4 w-4 text-[#8b9691]" aria-hidden="true" />
-                </div>
-              ))}
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[760px] text-left text-sm">
+                <thead className="bg-[#f7f9f8] text-[11px] font-bold uppercase tracking-[0.08em] text-[#6d7974]">
+                  <tr>
+                    <th className="px-5 py-3">任务</th>
+                    <th className="px-4 py-3">当前阶段</th>
+                    <th className="px-4 py-3">执行者</th>
+                    <th className="px-4 py-3">交付时间</th>
+                    <th className="px-5 py-3 text-right">报酬</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#edf0ee]">
+                  {activeTasks.map((task) => (
+                    <tr key={task.id} className="hover:bg-[#fafcfb]">
+                      <td className="max-w-[260px] px-5 py-4">
+                        <button
+                          type="button"
+                          className="text-left font-semibold text-[#1d2e27] outline-none hover:text-[#14634d] focus-visible:underline"
+                          onClick={() => {
+                            setActivePage("tasks");
+                            setTaskManagementTab(
+                              reviewStatuses.has(task.status) ? "review" : "assignment",
+                            );
+                          }}
+                        >
+                          {task.title}
+                        </button>
+                        <p className="mt-1 text-xs text-[#7b8782]">{task.id}</p>
+                      </td>
+                      <td className="px-4 py-4">
+                        <Badge tone={getStatusTone(task.status)} dot>
+                          {task.status}
+                        </Badge>
+                      </td>
+                      <td className="px-4 py-4 text-[#53615b]">{creatorName(task.assignedTo)}</td>
+                      <td className="px-4 py-4 text-[#53615b]">{formatDate(task.deliveryAt, true)}</td>
+                      <td className="px-5 py-4 text-right font-semibold text-[#25372f]">
+                        {formatMoney(task.reward)}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
             </div>
           </section>
 
@@ -1183,10 +1245,10 @@ export function AdminPortal({
             </div>
             <div className="mt-6 space-y-5">
               {[
-                { label: "任务完成率", value: 92, note: "+2.4%" },
-                { label: "按时交付率", value: 94, note: "+1.1%" },
-                { label: "一次通过率", value: 76, note: "-0.8%" },
-                { label: "邀请接受率", value: 68, note: "+5.3%" },
+                { label: "任务完成率", value: completionRate, note: "完成 / 终止任务" },
+                { label: "按时交付率", value: onTimeRate, note: `${creatorsWithHistory.length} 人样本` },
+                { label: "一次通过率", value: firstPassRate, note: "履约历史均值" },
+                { label: "综合质量指数", value: qualityScore, note: "规则 v3.2" },
               ].map((item) => (
                 <div key={item.label}>
                   <div className="mb-2 flex items-center justify-between text-xs">
@@ -1204,6 +1266,15 @@ export function AdminPortal({
                   </div>
                 </div>
               ))}
+            </div>
+            <div className="mt-5 rounded-xl border border-[#e0e6e3] bg-[#f7f9f8] p-4">
+              <div className="flex items-center justify-between text-sm">
+                <span className="font-semibold text-[#43524b]">平均返修率</span>
+                <strong className="text-[#24332d]">{revisionRate}%</strong>
+              </div>
+              <p className="mt-1 text-xs leading-5 text-[#74807b]">
+                返修率为反向指标；综合质量指数由按时率、一次通过率与返修率加权计算。
+              </p>
             </div>
           </section>
         </div>
@@ -1263,6 +1334,87 @@ export function AdminPortal({
   }
 
   function renderTaskManagement() {
+    const tabs: Array<{
+      id: TaskManagementTab;
+      label: string;
+      description: string;
+      icon: LucideIcon;
+    }> = [
+      { id: "tasks", label: "任务列表与创建", description: "建档、预览和发布", icon: ListChecks },
+      { id: "assignment", label: "分配与选人", description: "任务池申请或定向邀请", icon: UserCheck },
+      { id: "review", label: "内容审核", description: "版本、评分和审核结论", icon: ClipboardCheck },
+    ];
+
+    return (
+      <div className="space-y-6">
+        <SectionHeader
+          eyebrow="Task lifecycle"
+          title="任务管理"
+          description="在同一工作区完成任务创建、分配方式选择、申请者选定和内容审核；具体操作仍按角色权限隔离。"
+          action={
+            <Badge tone="neutral">
+              <LockKeyhole className="h-3.5 w-3.5" />
+              当前角色：{roleLabels[role]}
+            </Badge>
+          }
+        />
+
+        <div
+          className="grid gap-2 rounded-2xl border border-[#dfe5e2] bg-[#f7f9f8] p-2 md:grid-cols-3"
+          role="tablist"
+          aria-label="任务管理流程"
+        >
+          {tabs.map((tab) => {
+            const Icon = tab.icon;
+            const selected = taskManagementTab === tab.id;
+            return (
+              <button
+                key={tab.id}
+                id={`task-management-tab-${tab.id}`}
+                type="button"
+                role="tab"
+                aria-selected={selected}
+                aria-controls={`task-management-panel-${tab.id}`}
+                tabIndex={selected ? 0 : -1}
+                onClick={() => setTaskManagementTab(tab.id)}
+                className={cn(
+                  "flex min-h-16 items-center gap-3 rounded-xl px-4 text-left outline-none transition focus-visible:ring-2 focus-visible:ring-[#16765b] focus-visible:ring-offset-2",
+                  selected
+                    ? "border border-[#cbd8d2] bg-white text-[#174f3f] shadow-sm"
+                    : "text-[#637069] hover:bg-white/70 hover:text-[#2b3c34]",
+                )}
+              >
+                <span
+                  className={cn(
+                    "flex h-9 w-9 shrink-0 items-center justify-center rounded-lg",
+                    selected ? "bg-[#e7f3ee] text-[#17634d]" : "bg-[#e9eeeb] text-[#66756e]",
+                  )}
+                >
+                  <Icon className="h-[18px] w-[18px]" aria-hidden="true" />
+                </span>
+                <span>
+                  <span className="block text-sm font-bold">{tab.label}</span>
+                  <span className="mt-0.5 block text-xs text-[#7a8781]">{tab.description}</span>
+                </span>
+              </button>
+            );
+          })}
+        </div>
+
+        <div
+          id={`task-management-panel-${taskManagementTab}`}
+          role="tabpanel"
+          aria-labelledby={`task-management-tab-${taskManagementTab}`}
+        >
+          {taskManagementTab === "tasks" && renderTaskList()}
+          {taskManagementTab === "assignment" && renderCandidates(true)}
+          {taskManagementTab === "review" && renderReview(true)}
+        </div>
+      </div>
+    );
+  }
+
+  function renderTaskList() {
     const filtered = taskRows.filter((task) => {
       const matchesQuery =
         !taskQuery ||
@@ -1322,11 +1474,17 @@ export function AdminPortal({
 
     return (
       <div className="space-y-6">
-        <SectionHeader
-          eyebrow="Task operations"
-          title="任务管理"
-          description="发布的任务均为剧本驱动创作；原创与二创都必须录入完整剧本，且只接受单个 ZIP 压缩包交付。"
-          action={
+        <section className={cn(cardClass, "flex flex-col gap-4 p-5 sm:flex-row sm:items-center sm:justify-between")}>
+          <div>
+            <div className="flex flex-wrap items-center gap-2">
+              <h2 className="font-bold text-[#1d2e27]">任务列表与创建</h2>
+              <Badge tone="purple">ZIP-only</Badge>
+            </div>
+            <p className="mt-1 text-sm leading-6 text-[#6f7b76]">
+              创建时可选择公开任务池或定向邀请；所有任务均需录入完整剧本并以单个 ZIP 压缩包交付。
+            </p>
+          </div>
+          <div className="shrink-0">
             <button type="button" className={buttonStyles.primary} onClick={openCreate}>
               {hasPermission("task.write") ? (
                 <Plus className="h-4 w-4" />
@@ -1335,8 +1493,8 @@ export function AdminPortal({
               )}
               创建任务
             </button>
-          }
-        />
+          </div>
+        </section>
 
         <section className={cn(cardClass, "overflow-hidden")}>
           <div className="flex flex-col gap-3 border-b border-[#e5e9e7] p-4 lg:flex-row lg:items-center lg:justify-between">
@@ -1531,7 +1689,7 @@ export function AdminPortal({
     );
   }
 
-  function renderCandidates() {
+  function renderCandidates(embedded = false) {
     const candidateTask = taskRows.find((task) =>
       normalizedApplications.some(
         (application) => application.taskId === task.id && application.status === "pending",
@@ -1556,14 +1714,25 @@ export function AdminPortal({
           ]
         : [];
     });
+    const inviteCandidates = normalizedCreators;
+    const directedTask =
+      taskRows.find((task) => task.status === "邀请中") ??
+      taskRows.find((task) => ["草稿", "待发布审核"].includes(task.status)) ??
+      taskRows[0];
     const inviteCount = sourceInvitations.length || 3;
     return (
       <div className="space-y-6">
-        <SectionHeader
-          eyebrow="Assignment control"
-          title="邀请与申请者管理"
-          description="公开任务由运营唯一选人；定向邀请使用 Mock 原子锁，首位接受者成功后其余邀请立即失效。"
-          action={
+        <section className={cn(cardClass, "flex flex-col gap-4 p-5 lg:flex-row lg:items-center lg:justify-between")}>
+          <div>
+            <div className="flex flex-wrap items-center gap-2">
+              <h2 className="font-bold text-[#1d2e27]">分配与选人</h2>
+              {embedded && <Badge tone="neutral">任务管理内</Badge>}
+            </div>
+            <p className="mt-1 text-sm leading-6 text-[#6f7b76]">
+              公开任务由运营唯一选人；定向邀请使用 Mock 原子锁，首位接受者成功后其余邀请立即失效。
+            </p>
+          </div>
+          <div className="shrink-0">
             <div className="inline-flex rounded-xl border border-[#d8dedb] bg-white p-1">
               <button
                 type="button"
@@ -1586,8 +1755,8 @@ export function AdminPortal({
                 定向邀请
               </button>
             </div>
-          }
-        />
+          </div>
+        </section>
 
         {candidateTab === "applicants" ? (
           <>
@@ -1733,7 +1902,9 @@ export function AdminPortal({
               <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
                 <div>
                   <div className="flex flex-wrap items-center gap-2">
-                    <h3 className="font-bold text-[#1d2e27]">TASK-2412 · 东方节气品牌视觉</h3>
+                    <h3 className="font-bold text-[#1d2e27]">
+                      {directedTask?.id ?? "TASK-MOCK"} · {directedTask?.title ?? "定向邀请任务"}
+                    </h3>
                     <Badge tone={inviteWinner ? "success" : "purple"}>{inviteWinner ? "已锁定" : "邀请中"}</Badge>
                     <Badge tone="neutral">{inviteCount} 条 MOCK 邀请</Badge>
                   </div>
@@ -1747,8 +1918,8 @@ export function AdminPortal({
                     className={buttonStyles.secondary}
                     disabled={!inviteSent || Boolean(inviteWinner)}
                     onClick={() =>
-                      attempt("candidate.assign", "邀请原子锁定", "TASK-2412", () => {
-                        const winner = inviteSelection[0] ?? candidates[0]?.id;
+                      attempt("candidate.assign", "邀请原子锁定", directedTask?.id ?? "TASK-MOCK", () => {
+                        const winner = inviteSelection[0] ?? inviteCandidates[0]?.id;
                         if (!winner) return;
                         setInviteWinner(winner);
                         setToast({
@@ -1756,7 +1927,12 @@ export function AdminPortal({
                           title: `${winner} 获得任务`,
                           detail: "Mock 原子锁成功，其余邀请已立即失效。",
                         });
-                        recordAudit("邀请原子锁定", "TASK-2412", "成功", `winner=${winner}`);
+                        recordAudit(
+                          "邀请原子锁定",
+                          directedTask?.id ?? "TASK-MOCK",
+                          "成功",
+                          `winner=${winner}`,
+                        );
                       })
                     }
                   >
@@ -1768,7 +1944,7 @@ export function AdminPortal({
                     className={buttonStyles.primary}
                     disabled={!inviteSelection.length || inviteSent}
                     onClick={() =>
-                      attempt("candidate.assign", "批量发送邀请", "TASK-2412", () => {
+                      attempt("candidate.assign", "批量发送邀请", directedTask?.id ?? "TASK-MOCK", () => {
                         setInviteSent(true);
                         setToast({
                           tone: "success",
@@ -1777,7 +1953,7 @@ export function AdminPortal({
                         });
                         recordAudit(
                           "批量发送邀请",
-                          "TASK-2412",
+                          directedTask?.id ?? "TASK-MOCK",
                           "成功",
                           `creators=${inviteSelection.join(",")}`,
                         );
@@ -1818,7 +1994,7 @@ export function AdminPortal({
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-[#edf0ee]">
-                    {candidates.map((creator) => {
+                    {inviteCandidates.map((creator) => {
                       const checked = inviteSelection.includes(creator.id);
                       const isWinner = inviteWinner === creator.id;
                       return (
@@ -1884,7 +2060,7 @@ export function AdminPortal({
     );
   }
 
-  function renderReview() {
+  function renderReview(embedded = false) {
     const submissionCount = sourceSubmissions.length || 3;
     const reviewLocked = reviewOutcome !== "待审核";
     const openReview = (action: ReviewForm["action"]) => {
@@ -1912,17 +2088,21 @@ export function AdminPortal({
 
     return (
       <div className="space-y-6">
-        <SectionHeader
-          eyebrow="Content review"
-          title="内容审核台"
-          description="对照完整剧本审阅每个 ZIP 作品版本及 Mock 解包清单。审核结论与付款权限严格分离。"
-          action={
-            <div className="flex items-center gap-2">
-              <Badge tone="warning">{submissionCount} 项待处理 · MOCK</Badge>
-              <span className="text-xs text-[#718079]">SLA 剩余 42 分钟</span>
+        <section className={cn(cardClass, "flex flex-col gap-4 p-5 lg:flex-row lg:items-center lg:justify-between")}>
+          <div>
+            <div className="flex flex-wrap items-center gap-2">
+              <h2 className="font-bold text-[#1d2e27]">内容审核</h2>
+              {embedded && <Badge tone="neutral">任务管理内</Badge>}
             </div>
-          }
-        />
+            <p className="mt-1 text-sm leading-6 text-[#6f7b76]">
+              对照完整剧本审阅每个 ZIP 作品版本及 Mock 解包清单。审核结论与付款权限严格分离。
+            </p>
+          </div>
+          <div className="flex shrink-0 items-center gap-2">
+            <Badge tone="warning">{submissionCount} 项待处理 · MOCK</Badge>
+            <span className="text-xs text-[#718079]">SLA 剩余 42 分钟</span>
+          </div>
+        </section>
 
         <div className="grid gap-5 xl:grid-cols-[minmax(0,1.4fr)_minmax(320px,.6fr)]">
           <div className="space-y-5">

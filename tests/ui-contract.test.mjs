@@ -25,7 +25,13 @@ test("产品拆分客户端、管理端、集中数据和状态机", async () =>
   assert.match(engine, /applyWithdrawalCallbackIdempotently/);
   assert.match(client, /动态水印|水印/);
   assert.match(client, /无法绝对阻止|拍照|人工转录/);
+  assert.match(client, /创作工作台/);
+  assert.match(client, /个人中心/);
+  assert.match(client, /accept="\.zip,application\/zip"/);
+  assert.match(client, /role="tablist"/);
   assert.doesNotMatch(client, /download\s*=/i);
   assert.match(admin, /权限|越权/);
   assert.match(admin, /审计/);
+  assert.match(admin, /单个 ZIP 压缩包/);
+  assert.match(shell, /demo_all_access/);
 });

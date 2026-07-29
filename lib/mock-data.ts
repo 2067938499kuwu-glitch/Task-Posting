@@ -1387,8 +1387,8 @@ export const submissionVersions: readonly SubmissionVersion[] = [
     creatorId: "creator-002",
     version: 1,
     file: {
-      name: "城市漫游分镜_v1.pdf",
-      mimeType: "application/pdf",
+      name: "城市漫游分镜_v1.zip",
+      mimeType: "application/zip",
       sizeBytes: 8_462_118,
       sha256: "mock-7c91b61e0e5d-v1",
       scanResult: "clean",
@@ -1419,8 +1419,8 @@ export const submissionVersions: readonly SubmissionVersion[] = [
     creatorId: "creator-002",
     version: 1,
     file: {
-      name: "木作人物短片_v1.mp4",
-      mimeType: "video/mp4",
+      name: "木作人物短片_v1.zip",
+      mimeType: "application/zip",
       sizeBytes: 71_225_430,
       sha256: "mock-83bca7c4df10-v1",
       scanResult: "clean",
@@ -1435,8 +1435,8 @@ export const submissionVersions: readonly SubmissionVersion[] = [
     creatorId: "creator-002",
     version: 2,
     file: {
-      name: "木作人物短片_v2.mp4",
-      mimeType: "video/mp4",
+      name: "木作人物短片_v2.zip",
+      mimeType: "application/zip",
       sizeBytes: 73_884_902,
       sha256: "mock-b6215e92d3a8-v2",
       scanResult: "clean",

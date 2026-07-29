@@ -238,8 +238,8 @@ test("返修会追加不可变版本，不覆盖历史记录并拒绝重复文�
     versions: history,
     creatorId: "creator-002",
     file: {
-      name: "海报动效_v3.mp4",
-      mimeType: "video/mp4",
+      name: "海报动效_v3.zip",
+      mimeType: "application/zip",
       sizeBytes: 18_420_123,
       sha256: "mock-new-revision-v3",
       scanResult: "clean",
@@ -252,6 +252,23 @@ test("返修会追加不可变版本，不覆盖历史记录并拒绝重复文�
   assert.equal(revision.value.versions.length, history.length + 1);
   assert.deepEqual(history, originalSnapshot);
   assert.deepEqual(revision.value.versions.slice(0, history.length), history);
+
+  const invalidType = appendRevisionVersion({
+    task,
+    versions: history,
+    creatorId: "creator-002",
+    file: {
+      name: "绕过规则.mp4",
+      mimeType: "video/mp4",
+      sizeBytes: 18_420_123,
+      sha256: "mock-invalid-non-zip",
+      scanResult: "clean",
+    },
+    note: "尝试直接提交视频",
+    submittedAt: "2026-07-28T05:20:00.500Z",
+  });
+  assert.equal(invalidType.ok, false);
+  assert.equal(invalidType.code, "INVALID_FILE_TYPE");
 
   const duplicate = appendRevisionVersion({
     task,

@@ -1204,7 +1204,8 @@ tbody tr:last-child td {
 /* Keep small supporting copy comfortably above WCAG AA contrast targets. */
 .text-\[\#929e9a\],
 .text-\[\#8a9590\],
-.text-\[\#84928e\] {
+.text-\[\#84928e\],
+.text-\[\#7d8c87\] {
   color: #566a64 !important;
 }
 

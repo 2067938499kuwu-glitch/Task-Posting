@@ -183,6 +183,19 @@ export function AppShell() {
 
   const changeRole = (nextRole: DemoRole) => {
     setRole(nextRole);
+    if (nextRole === "demo_all_access") {
+      setMockFlags((flags) => ({
+        ...flags,
+        currentCreatorId: "creator-demo-all",
+        scriptAccess: "active",
+        uploadResult: "success",
+        kycResult: "passed",
+        walletRisk: "low",
+        inviteOutcome: "success",
+        chainResult: "success",
+        permissionDenied: false,
+      }));
+    }
     setRoleMenuOpen(false);
     if (nextRole !== "creator" && nextRole !== "demo_all_access") setSurface("admin");
     notify(

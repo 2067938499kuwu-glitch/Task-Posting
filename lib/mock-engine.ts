@@ -604,6 +604,7 @@ export type AppendRevisionFailure =
   | "NOT_ASSIGNED_CREATOR"
   | "TASK_NOT_IN_REVISION"
   | "REVISION_LIMIT_REACHED"
+  | "INVALID_FILE_TYPE"
   | "DUPLICATE_FILE"
   | "FILE_SCAN_NOT_CLEAN";
 
@@ -643,6 +644,15 @@ export function appendRevisionVersion(
     return failed(
       "REVISION_LIMIT_REACHED",
       "已达到最大返修次数，不能继续上传返修版本。",
+    );
+  }
+  if (
+    !/\.zip$/i.test(input.file.name) ||
+    input.file.mimeType !== "application/zip"
+  ) {
+    return failed(
+      "INVALID_FILE_TYPE",
+      "作品必须作为单个 ZIP 压缩包提交，版本未创建。",
     );
   }
   if (input.file.scanResult !== "clean") {
