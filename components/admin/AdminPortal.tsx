@@ -2214,6 +2214,450 @@ export function AdminPortal({
       );
     }
 
+    if (taskPageMode === "operations") {
+      const needsAssignment = !selectedUnit.assigneeId;
+      const hasSubmission = selectedUnit.versions.length > 0;
+      const reviewFinished = ["已通过", "已拒绝"].includes(selectedUnit.reviewStatus);
+      const currentStep = needsAssignment
+        ? 1
+        : !hasSubmission
+          ? 2
+          : !reviewFinished
+            ? 3
+            : 4;
+      const stepLabels = ["配置完成", "分配执行者", "等待交付", "审核与结算"];
+
+      return (
+        <div className="space-y-5">
+          <SectionHeader
+            eyebrow={`${selectedTask.id} · 任务操作`}
+            title={selectedTask.title}
+            description={selectedTask.summary}
+            action={
+              <button
+                type="button"
+                className={buttonStyles.secondary}
+                onClick={() => setTaskPageMode("list")}
+              >
+                返回任务列表
+              </button>
+            }
+          />
+
+          <section className={cn(cardClass, "overflow-hidden")}>
+            <div className="flex flex-col gap-4 px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
+              <div className="flex flex-wrap items-center gap-2">
+                <Badge tone={getStatusTone(selectedTask.status)} dot>
+                  {selectedTask.status}
+                </Badge>
+                <span className="text-xs text-[#76837d]">
+                  共 {plan.length} 卡 · 当前 {selectedUnit.label}
+                </span>
+              </div>
+              <div className="flex min-w-0 flex-1 items-center justify-end gap-1.5">
+                {stepLabels.map((label, index) => {
+                  const stepNumber = index + 1;
+                  const complete = stepNumber < currentStep;
+                  const active = stepNumber === currentStep;
+                  return (
+                    <div key={label} className="flex min-w-0 items-center gap-1.5">
+                      {index > 0 && (
+                        <span
+                          className={cn(
+                            "h-px w-3 sm:w-7",
+                            complete || active ? "bg-[#75aa97]" : "bg-[#dce3df]",
+                          )}
+                        />
+                      )}
+                      <span
+                        className={cn(
+                          "flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[10px] font-bold",
+                          complete
+                            ? "bg-[#17634d] text-white"
+                            : active
+                              ? "bg-[#dcefe7] text-[#135740]"
+                              : "bg-[#edf1ef] text-[#85918b]",
+                        )}
+                      >
+                        {complete ? <Check className="h-3.5 w-3.5" /> : stepNumber}
+                      </span>
+                      <span
+                        className={cn(
+                          "hidden text-xs font-semibold lg:block",
+                          active ? "text-[#24473a]" : "text-[#85918b]",
+                        )}
+                      >
+                        {label}
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div className="flex gap-2 overflow-x-auto border-t border-[#e7ebe9] bg-[#f8faf9] px-4 py-3">
+              {plan.map((unit, index) => (
+                <button
+                  key={unit.id}
+                  type="button"
+                  onClick={() => setSelectedProductionUnitId(unit.id)}
+                  className={cn(
+                    "flex min-h-10 shrink-0 items-center gap-2 rounded-xl border px-3 text-sm font-semibold outline-none transition focus-visible:ring-2 focus-visible:ring-[#16765b]",
+                    selectedUnit.id === unit.id
+                      ? "border-[#7fb09e] bg-white text-[#175a45] shadow-[0_1px_2px_rgba(15,23,42,.06)]"
+                      : "border-transparent text-[#69766f] hover:border-[#dce3df] hover:bg-white",
+                  )}
+                >
+                  <span
+                    className={cn(
+                      "flex h-5 w-5 items-center justify-center rounded-full text-[10px]",
+                      selectedUnit.id === unit.id
+                        ? "bg-[#17634d] text-white"
+                        : "bg-[#e4eae7] text-[#6d7a73]",
+                    )}
+                  >
+                    {index + 1}
+                  </span>
+                  {unit.label}
+                  <span className="text-[10px] font-medium opacity-60">{unit.status}</span>
+                </button>
+              ))}
+            </div>
+          </section>
+
+          <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_360px]">
+            <section className={cn(cardClass, "overflow-hidden")}>
+              <div className="border-b border-[#e5e9e7] px-5 py-4">
+                <p className="text-[11px] font-bold uppercase tracking-[0.1em] text-[#6c7972]">
+                  当前待办
+                </p>
+                <div className="mt-1 flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <h2 className="text-xl font-bold tracking-[-0.02em] text-[#203129]">
+                      {needsAssignment
+                        ? "为本卡选择执行者"
+                        : !hasSubmission
+                          ? "等待创作者提交"
+                          : !reviewFinished
+                            ? "审核本次交付"
+                            : nextUnit
+                              ? "确认下一卡如何继续"
+                              : "本任务已处理完成"}
+                    </h2>
+                    <p className="mt-1 text-sm text-[#6f7c76]">
+                      {needsAssignment
+                        ? "选择一种分配方式并确认，剧本随后只对执行者开放。"
+                        : !hasSubmission
+                          ? `${assignee?.name ?? "执行者"}已接单，截止时间为 ${formatDate(selectedUnit.deadline, true)}。`
+                          : !reviewFinished
+                            ? "只需在通过、返修或驳回中选择一个结论。"
+                            : nextUnit
+                              ? `本卡结论为“${selectedUnit.reviewStatus}”，请选择下一卡的执行方式。`
+                              : "全部卡次均已完成，无需继续操作。"}
+                    </p>
+                  </div>
+                  <Badge
+                    tone={
+                      needsAssignment
+                        ? "warning"
+                        : !hasSubmission
+                          ? "info"
+                          : reviewFinished
+                            ? "success"
+                            : "purple"
+                    }
+                    dot
+                  >
+                    {needsAssignment
+                      ? "待分配"
+                      : !hasSubmission
+                        ? "进行中"
+                        : selectedUnit.reviewStatus}
+                  </Badge>
+                </div>
+              </div>
+
+              <div className="p-5">
+                {needsAssignment && (
+                  <div className="space-y-4">
+                    <div className="grid gap-2 sm:grid-cols-3">
+                      {[
+                        { value: "continue" as const, label: "原作者继续" },
+                        { value: "direct" as const, label: "指定创作者" },
+                        { value: "pool" as const, label: "公开招募" },
+                      ].map((mode) => (
+                        <button
+                          key={mode.value}
+                          type="button"
+                          onClick={() =>
+                            setAssignmentModes((current) => ({
+                              ...current,
+                              [unitKey]: mode.value,
+                            }))
+                          }
+                          className={cn(
+                            "min-h-12 rounded-xl border px-3 text-sm font-semibold outline-none transition focus-visible:ring-2 focus-visible:ring-[#16765b]",
+                            assignmentMode === mode.value
+                              ? "border-[#7eae9c] bg-[#edf7f3] text-[#155a45]"
+                              : "border-[#dce3df] bg-white text-[#58665f] hover:bg-[#f8faf9]",
+                          )}
+                        >
+                          {mode.label}
+                        </button>
+                      ))}
+                    </div>
+                    {assignmentMode === "direct" && (
+                      <Field label="选择创作者">
+                        <select
+                          value={selectedReplacementId}
+                          onChange={(event) => setSelectedReplacementId(event.target.value)}
+                          className={inputClass}
+                        >
+                          {normalizedCreators.map((creator) => (
+                            <option key={creator.id} value={creator.id}>
+                              {creator.name} · {creator.stars || "未评级"} 星 · 按时率{" "}
+                              {creator.onTimeRate}%
+                            </option>
+                          ))}
+                        </select>
+                      </Field>
+                    )}
+                    <div className="flex justify-end">
+                      <button
+                        type="button"
+                        className={buttonStyles.primary}
+                        onClick={confirmAssignment}
+                      >
+                        <UserCheck className="h-4 w-4" />
+                        确认分配
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                {!needsAssignment && !hasSubmission && (
+                  <div className="rounded-2xl border border-[#dce3df] bg-[#f8faf9] p-5">
+                    <div className="grid gap-4 sm:grid-cols-3">
+                      {[
+                        ["执行者", assignee?.name ?? selectedUnit.assigneeId ?? "—"],
+                        ["交付截止", formatDate(selectedUnit.deadline, true)],
+                        ["剧本权限", selectedUnit.accessStatus],
+                      ].map(([label, value]) => (
+                        <div key={label}>
+                          <p className="text-xs text-[#7a8681]">{label}</p>
+                          <p className="mt-1 text-sm font-bold text-[#304139]">{value}</p>
+                        </div>
+                      ))}
+                    </div>
+                    <p className="mt-5 flex items-center gap-2 text-sm text-[#65736c]">
+                      <Clock3 className="h-4 w-4 text-[#2c755d]" />
+                      当前无需操作，提交后会自动进入审核。
+                    </p>
+                  </div>
+                )}
+
+                {!needsAssignment && hasSubmission && !reviewFinished && (
+                  <div className="space-y-4">
+                    <div className="flex flex-col gap-3 rounded-2xl border border-[#dce3df] bg-[#f8faf9] p-4 sm:flex-row sm:items-center">
+                      <Archive className="h-5 w-5 shrink-0 text-[#2d735c]" />
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate text-sm font-bold text-[#2b3d35]">
+                          {selectedUnit.versions[0]?.fileName}
+                        </p>
+                        <p className="mt-1 text-xs text-[#75817c]">
+                          {selectedUnit.versions[0]?.version} ·{" "}
+                          {formatDate(selectedUnit.versions[0]?.submittedAt ?? "", true)}
+                        </p>
+                      </div>
+                      <Badge tone="success">{selectedUnit.versions[0]?.scan}</Badge>
+                    </div>
+                    <div className="grid gap-2 sm:grid-cols-3">
+                      <button
+                        type="button"
+                        className={buttonStyles.primary}
+                        onClick={() => openBatchReview("approve")}
+                      >
+                        <CheckCircle2 className="h-4 w-4" />
+                        通过
+                      </button>
+                      <button
+                        type="button"
+                        className={buttonStyles.secondary}
+                        onClick={() => openBatchReview("revise")}
+                      >
+                        <RefreshCcw className="h-4 w-4" />
+                        要求返修
+                      </button>
+                      <button
+                        type="button"
+                        className={buttonStyles.warning}
+                        onClick={() => openBatchReview("reject")}
+                      >
+                        <XCircle className="h-4 w-4" />
+                        驳回
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                {reviewFinished && nextUnit && (
+                  <div className="space-y-4">
+                    <Field label="换人时选择新创作者">
+                      <select
+                        value={selectedReplacementId}
+                        onChange={(event) => setSelectedReplacementId(event.target.value)}
+                        className={inputClass}
+                      >
+                        {normalizedCreators.map((creator) => (
+                          <option key={creator.id} value={creator.id}>
+                            {creator.name} · {creator.stars || "未评级"} 星
+                          </option>
+                        ))}
+                      </select>
+                    </Field>
+                    <div className="grid gap-2 sm:grid-cols-3">
+                      <button
+                        type="button"
+                        className={buttonStyles.primary}
+                        onClick={() => decideContinuation("原作者续作")}
+                      >
+                        原作者继续
+                      </button>
+                      <button
+                        type="button"
+                        className={buttonStyles.secondary}
+                        onClick={() => decideContinuation("转给其他人")}
+                      >
+                        转给其他人
+                      </button>
+                      <button
+                        type="button"
+                        className={buttonStyles.warning}
+                        onClick={() => decideContinuation("终止项目")}
+                      >
+                        终止后续
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                {reviewFinished && !nextUnit && (
+                  <div className="flex min-h-36 flex-col items-center justify-center text-center">
+                    <CheckCircle2 className="h-8 w-8 text-[#267459]" />
+                    <p className="mt-3 text-base font-bold text-[#294137]">全部卡次已处理完成</p>
+                    <p className="mt-1 text-sm text-[#75817c]">结算结果可在结算中心查看。</p>
+                  </div>
+                )}
+              </div>
+            </section>
+
+            <aside className="space-y-5">
+              <section className={cn(cardClass, "p-5")}>
+                <div className="flex items-center justify-between">
+                  <div>
+                    <p className="text-xs text-[#7a8681]">当前卡次</p>
+                    <h3 className="mt-1 text-lg font-bold text-[#22352c]">
+                      {selectedUnit.label}
+                    </h3>
+                  </div>
+                  <Badge tone={getStatusTone(selectedUnit.status)}>{selectedUnit.status}</Badge>
+                </div>
+                <dl className="mt-5 space-y-3">
+                  {[
+                    ["范围", selectedUnit.episodeRange],
+                    ["正常结算", formatMoney(selectedUnit.normalPrice)],
+                    ["逾期结算", formatMoney(selectedUnit.delayedPrice)],
+                    ["驳回结算", formatMoney(selectedUnit.rejectedPrice)],
+                    ["截止时间", formatDate(selectedUnit.deadline, true)],
+                  ].map(([label, value]) => (
+                    <div key={label} className="flex items-start justify-between gap-4 text-sm">
+                      <dt className="text-[#7a8681]">{label}</dt>
+                      <dd className="text-right font-semibold text-[#35473e]">{value}</dd>
+                    </div>
+                  ))}
+                </dl>
+              </section>
+
+              <details className={cn(cardClass, "group overflow-hidden")}>
+                <summary className="flex min-h-14 cursor-pointer list-none items-center justify-between px-5 text-sm font-bold text-[#2e4037]">
+                  查看本卡剧本
+                  <span className="text-xs font-medium text-[#7a8681]">按需展开</span>
+                </summary>
+                <div className="border-t border-[#e5e9e7] p-4">
+                  <textarea
+                    key={unitKey}
+                    defaultValue={
+                      selectedUnit.script ??
+                      `${selectedUnit.episodeRange}剧本正文（Mock）：${selectedTask.fullBrief}`
+                    }
+                    rows={7}
+                    readOnly={!hasPermission("task.write")}
+                    className={cn(inputClass, "resize-y py-3 leading-6")}
+                    aria-label={`${selectedUnit.label}剧本正文`}
+                  />
+                  {hasPermission("task.write") && (
+                    <button
+                      type="button"
+                      className={cn(buttonStyles.secondary, "mt-3 w-full")}
+                      onClick={saveScript}
+                    >
+                      <FileCheck2 className="h-4 w-4" />
+                      保存剧本
+                    </button>
+                  )}
+                </div>
+              </details>
+            </aside>
+          </div>
+
+          <details className={cn(cardClass, "group overflow-hidden")}>
+            <summary className="flex min-h-14 cursor-pointer list-none items-center justify-between px-5 text-sm font-bold text-[#2e4037]">
+              版本与操作记录
+              <span className="text-xs font-medium text-[#7a8681]">
+                {selectedUnit.versions.length} 个版本 · {taskAuditRows.length} 条记录
+              </span>
+            </summary>
+            <div className="grid gap-0 border-t border-[#e5e9e7] md:grid-cols-2 md:divide-x md:divide-[#e5e9e7]">
+              <div className="p-5">
+                <p className="text-xs font-bold text-[#65736c]">提交版本</p>
+                <div className="mt-3 space-y-2">
+                  {selectedUnit.versions.length ? (
+                    selectedUnit.versions.map((version) => (
+                      <div key={version.version} className="rounded-xl bg-[#f7f9f8] p-3">
+                        <p className="text-sm font-semibold text-[#34463d]">{version.fileName}</p>
+                        <p className="mt-1 text-xs text-[#7a8681]">
+                          {version.version} · {formatDate(version.submittedAt, true)}
+                        </p>
+                      </div>
+                    ))
+                  ) : (
+                    <p className="text-sm text-[#7a8681]">暂无提交版本</p>
+                  )}
+                </div>
+              </div>
+              <div className="p-5">
+                <p className="text-xs font-bold text-[#65736c]">最近操作</p>
+                <div className="mt-3 space-y-2">
+                  {taskAuditRows.length ? (
+                    taskAuditRows.map((event) => (
+                      <div key={event.id} className="rounded-xl bg-[#f7f9f8] p-3">
+                        <p className="text-sm font-semibold text-[#34463d]">{event.action}</p>
+                        <p className="mt-1 text-xs text-[#7a8681]">
+                          {formatDate(event.at, true)} · {event.result}
+                        </p>
+                      </div>
+                    ))
+                  ) : (
+                    <p className="text-sm text-[#7a8681]">暂无操作记录</p>
+                  )}
+                </div>
+              </div>
+            </div>
+          </details>
+        </div>
+      );
+    }
+
     return (
       <div className="space-y-6">
         <SectionHeader
