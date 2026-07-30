@@ -2802,6 +2802,14 @@
         ],
       };
 
+      const managedUsers = [
+        { id: "creator-001", name: "林知遥", stars: 5, status: "正常", region: "中国大陆", wallet: "0x91A8••••7C2F", onboarded: true },
+        { id: "creator-002", name: "陈默", stars: 4, status: "正常", region: "中国大陆", wallet: "0xB72C••••9A3E", onboarded: true },
+        { id: "creator-003", name: "许嘉言", stars: 3, status: "正常", region: "中国香港", wallet: "0xD45F••••2B8A", onboarded: true },
+        { id: "creator-004", name: "唐棠", stars: 1, status: "限制接单", region: "中国大陆", wallet: "0xE36A••••7C1D", onboarded: false },
+        { id: "creator-005", name: "周砚", stars: 2, status: "冻结", region: "中国大陆", wallet: "0xF58B••••4E9F", onboarded: false },
+      ];
+
       const initialState = {
         surface: "client",
         clientView: "market",
@@ -2823,6 +2831,8 @@
         selectedCreator: "林知遥",
         activeTaskId: "",
         trialSubmittedIds: [],
+        claimedTaskIds: [],
+        activeTaskId: null,
         publishDraftSaved: false,
         publishedDraft: null,
         taskClosed: false,
@@ -2838,6 +2848,10 @@
         taskAmount: 18600,
         withdrawal: null,
         auditCount: 18,
+        settledAmount: 0,
+        settlementHistory: [],
+        userList: structuredClone(managedUsers),
+        userAdminTab: "list",
         mock: {
           scriptAccess: "有效",
           upload: "扫描通过",
@@ -2977,11 +2991,11 @@
         const nav = [
           ["market", "任务池"],
           ["applications", "邀请与申请"],
-          ["workbench", "创作工作台"],
+          ["taskcenter", "任务中心"],
         ];
         let page = "";
         if (state.clientView === "applications") page = renderApplications();
-        else if (state.clientView === "workbench") page = renderWorkbench();
+        else if (state.clientView === "taskcenter") page = renderTaskCenter();
         else if (state.clientView === "account") page = renderAccount();
         else page = renderMarket();
 
@@ -3028,35 +3042,32 @@
 
       function filteredTasks() {
         const query = state.search.trim().toLowerCase();
+        const claimableStatuses = ["待选人", "邀请中", "申请中"];
         return taskPoolRecords().filter((task) => {
+          const claimable = claimableStatuses.includes(task.status);
           const queryMatch =
             !query ||
             task.title.toLowerCase().includes(query) ||
             task.summary.toLowerCase().includes(query);
           const typeMatch = state.typeFilter === "全部" || task.type === state.typeFilter;
-          const statusMatch = state.statusFilter === "全部状态" || task.status === state.statusFilter;
-          const starMatch =
-            state.starFilter === "全部星级" ||
-            (state.starFilter === "0–1 星门槛" && task.stars <= 1) ||
-            (state.starFilter === "2–3 星门槛" && task.stars >= 2 && task.stars <= 3) ||
-            (state.starFilter === "4–5 星门槛" && task.stars >= 4);
           const rewardMatch =
             state.rewardFilter === "全部报酬" ||
             (state.rewardFilter === "500 USDC 以下" && task.reward < 500) ||
             (state.rewardFilter === "500–1000 USDC" && task.reward >= 500 && task.reward <= 1000) ||
             (state.rewardFilter === "1000 USDC 以上" && task.reward > 1000);
-          return queryMatch && typeMatch && statusMatch && starMatch && rewardMatch;
+          return queryMatch && typeMatch && rewardMatch && claimable;
         });
       }
 
       function renderMarket() {
         const tasks = filteredTasks();
+        const claimableStatuses = ["待选人", "邀请中", "申请中"];
         return `
           <div class="page-heading">
             <div>
               <div class="eyebrow">Discover work</div>
               <h1>任务池</h1>
-              <p>浏览公开摘要，按题材、门槛与交付周期筛选合适任务。完整剧本不会在申请前展示。</p>
+              <p>以下为当前可领取的任务。浏览公开摘要，选择合适的任务提交试稿申请。完整剧本不会在申请前展示。</p>
             </div>
             <span class="rating-chip">◎ 当前 5 星</span>
           </div>
@@ -3069,112 +3080,82 @@
             <select class="field-control" data-filter="reward" aria-label="报酬">
               ${["全部报酬", "500 USDC 以下", "500–1000 USDC", "1000 USDC 以上"].map((value) => `<option ${state.rewardFilter === value ? "selected" : ""}>${value}</option>`).join("")}
             </select>
-            <select class="field-control" data-filter="star" aria-label="星级门槛">
-              ${["全部星级", "0–1 星门槛", "2–3 星门槛", "4–5 星门槛"].map((value) => `<option ${state.starFilter === value ? "selected" : ""}>${value}</option>`).join("")}
-            </select>
-            <select class="field-control" data-filter="status" aria-label="状态">
-              ${["全部状态", "已分配", "待选人", "创作中", "返修中", "已完成", "失败", "申诉中", "审核中", "邀请中", "申请中"].map((value) => `<option ${state.statusFilter === value ? "selected" : ""}>${value}</option>`).join("")}
-            </select>
           </section>
 
           <div class="results-meta">
-            <span>找到 <strong>${tasks.length}</strong> 个任务</span>
+            <span>找到 <strong>${tasks.length}</strong> 个可领取任务</span>
             <span>时间按 Asia/Shanghai 显示</span>
           </div>
 
           ${
             tasks.length
               ? `<div class="task-grid">${tasks.map(renderTaskCard).join("")}</div>`
-              : `<section class="card empty-state"><div><span class="empty-symbol">搜</span><h3>没有匹配任务</h3><p>尝试修改搜索词或筛选条件。完整公开任务重新出现后，可查看详情并提交试稿。</p></div></section>`
+              : `<section class="card empty-state"><div><span class="empty-symbol">搜</span><h3>暂无可领取任务</h3><p>尝试修改搜索词或筛选条件。新任务上架后可在此查看并提交申请。</p></div></section>`
           }
         `;
       }
 
       function renderTaskCard(task) {
-        const submitted = state.trialSubmittedIds.includes(task.id);
-        const applicantCount = task.applicants + (submitted ? 1 : 0);
+        const claimed = state.claimedTaskIds.includes(task.id);
         return `
           <article class="task-card">
             <div class="task-card-top">
-              <div class="chip-row">${badge(task.type, "info")}${badge(task.status)}${submitted ? badge("试稿已提交") : ""}</div>
+              <div class="chip-row">${badge(task.type, "info")}${badge(task.status)}${claimed ? badge("已领取", "success") : ""}</div>
               <span class="star-label">${task.stars} 星起</span>
             </div>
             <h2>${task.title}</h2>
             <p class="summary">${task.summary}</p>
             <div class="task-card-info">
               <div class="reward"><small>任务报酬</small><strong>${money(task.reward)} USDC</strong></div>
-              <div class="task-dates">${applicantCount} 人申请<br />${task.applyAt} 申请截止<br />${task.deliverAt} 交付</div>
+              <div class="task-dates">${task.applicants} 人申请<br />${task.applyAt} 申请截止<br />${task.deliverAt} 交付</div>
             </div>
             <div class="task-card-actions">
+              <button class="button button-primary button-block" type="button" data-action="claim-task" data-task-id="${task.id}" ${claimed ? "disabled" : ""}>${claimed ? "已领取" : "领取任务"}</button>
               <button class="button button-secondary button-block" type="button" data-task-detail="${task.id}">查看详情　›</button>
-              ${task.status === "申请中" ? "" : `<p class="unavailable">暂不可申请：任务当前不接受公开申请</p>`}
             </div>
           </article>
         `;
       }
 
       function renderApplications() {
-        const pendingCount =
-          (state.pendingContractSigned ? 0 : 1) +
-          (!state.contractSigned && state.selectedCreator && !state.taskClosed && state.mock.contract !== "签约超时" ? 1 : 0);
-        const submittedRows = taskPoolRecords()
-          .filter((task) => state.trialSubmittedIds.includes(task.id))
-          .map((task) => [task.title, "试稿审核中", "刚刚", "已接受公开价格，等待公司审核"]);
-        const applicationRows = [...submittedRows, ...clientApplications];
+        const claimableStatuses = ["待选人", "邀请中", "申请中"];
+        const claimableTasks = taskPoolRecords().filter((t) => claimableStatuses.includes(t.status));
+        const claimedTasks = taskPoolRecords().filter((t) => state.claimedTaskIds.includes(t.id));
         return `
           <div class="page-heading">
             <div>
               <div class="eyebrow">Invitations & applications</div>
               <h1>邀请与申请</h1>
-              <p>查看试稿结果、唯一入选状态和线上签约进度。未入选试稿版权始终归创作者。</p>
+              <p>选择是否领取任务。领取后任务将进入任务中心进行后续制作与提交。</p>
             </div>
-            <span class="rating-chip">${applicationRows.length} 条记录</span>
+            <span class="rating-chip">${claimableTasks.length} 个待决策</span>
           </div>
           <section class="card">
-            <div class="panel-header"><div><h2>申请进度</h2><p>选中即代表接受发布时公开的价格，签约完成后开放完整剧本</p></div>${badge(`${pendingCount} 个待签约`, pendingCount ? "violet" : "success")}</div>
+            <div class="panel-header"><div><h2>待处理任务</h2><p>以下任务等待您确认是否领取</p></div>${badge(`${claimableTasks.length} 个`, "warning")}</div>
             <div class="data-table-wrap">
               <table>
-                <thead><tr><th>任务</th><th>当前状态</th><th>提交时间</th><th>结果说明</th><th>操作</th></tr></thead>
+                <thead><tr><th>任务</th><th>类型</th><th>状态</th><th>报酬</th><th>截止时间</th><th>操作</th></tr></thead>
                 <tbody>
-                  ${applicationRows
+                  ${claimableTasks
                     .map(
-                      ([title, status, time, detail]) => {
-                        const isPendingContract = title === "职场剧《第七码头》";
-                        const isWorkflowContract = title === "都市情感短剧《逆光而行》";
-                        let liveStatus = isPendingContract && state.pendingContractSigned ? "双方已签署" : status;
-                        let liveDetail = isPendingContract && state.pendingContractSigned ? "签约完成，剧本权限已开放" : detail;
-                        if (isWorkflowContract) {
-                          liveStatus = state.taskClosed
-                            ? "已关闭"
-                            : state.contractSigned
-                              ? "双方已签署"
-                              : state.mock.contract === "签约超时"
-                                ? "签约超时"
-                                : state.selectedCreator
-                                  ? "待签约"
-                                  : "未入选";
-                          liveDetail = state.taskClosed
-                            ? "公司已按超时规则关闭任务"
-                            : state.contractSigned
-                              ? "合同已签署，完整剧本权限有效"
-                              : state.mock.contract === "签约超时"
-                                ? "原资格已取消，等待公司改选或关闭"
-                                : state.selectedCreator
-                                  ? `${state.selectedCreator} 已入选，等待线上签署`
-                                  : "当前没有有效入选人";
-                        }
+                      (task) => {
+                        const claimed = state.claimedTaskIds.includes(task.id);
                         return `
                         <tr>
-                          <td><strong>${title}</strong></td>
-                          <td>${badge(liveStatus)}</td>
-                          <td>${time}</td>
-                          <td>${liveDetail}</td>
+                          <td><strong>${task.title}</strong><br /><small>${task.id}</small></td>
+                          <td>${task.type}</td>
+                          <td>${badge(task.status)}</td>
+                          <td>${money(task.reward)} USDC</td>
+                          <td>${task.applyAt}</td>
                           <td>
-                            ${
-                              liveStatus === "待签约"
-                                ? `<button class="button button-primary" style="min-height:34px" type="button" data-action="${isWorkflowContract ? "sign-workflow-contract" : "sign-contract"}">线上签约</button>`
-                                : `<button class="button button-secondary" style="min-height:34px" type="button" data-action="application-detail">查看记录</button>`
-                            }
+                            <div class="button-row">
+                              ${
+                                claimed
+                                  ? `<button class="button button-soft" style="min-height:34px" type="button" disabled>已领取</button>`
+                                  : `<button class="button button-primary" style="min-height:34px" type="button" data-action="claim-task" data-task-id="${task.id}">领取</button>
+                                     <button class="button button-secondary" style="min-height:34px" type="button" data-action="decline-task" data-task-id="${task.id}">不领取</button>`
+                              }
+                            </div>
                           </td>
                         </tr>
                       `;
@@ -3186,18 +3167,26 @@
             </div>
           </section>
           <section class="card" style="margin-top:14px">
-            <div class="panel-header"><div><h2>关键规则</h2><p>原有任务信息保持不变，新增签约和版权边界</p></div></div>
-            <div class="status-catalog">
-              ${[
-                ["试稿审核中", "公司尚未形成最终选择"],
-                ["已入选", "单个任务只能选中一人"],
-                ["待签约", "完整剧本仍不可访问"],
-                ["签约超时", "自动取消资格，可改选"],
-                ["未入选", "试稿版权仍归创作者"],
-                ["双方已签署", "完整剧本在线权限生效"],
-              ]
-                .map(([label, detail]) => `<article class="status-sample">${badge(label)}<h4>${label}</h4><p>${detail}</p></article>`)
-                .join("")}
+            <div class="panel-header"><div><h2>已领取任务</h2><p>领取后可前往任务中心进行制作与交付</p></div>${badge(`${claimedTasks.length} 个`, "success")}</div>
+            <div class="data-table-wrap">
+              ${
+                claimedTasks.length
+                  ? `<table>
+                    <thead><tr><th>任务</th><th>类型</th><th>报酬</th><th>交付时间</th><th>当前状态</th></tr></thead>
+                    <tbody>
+                      ${claimedTasks.map((task) => `
+                        <tr>
+                          <td><strong>${task.title}</strong><br /><small>${task.id}</small></td>
+                          <td>${task.type}</td>
+                          <td>${money(task.reward)} USDC</td>
+                          <td>${task.deliverAt}</td>
+                          <td>${badge("已领取", "success")}</td>
+                        </tr>
+                      `).join("")}
+                    </tbody>
+                  </table>`
+                  : `<div class="empty-state"><div><span class="empty-symbol">空</span><h3>暂无已领取任务</h3><p>从上方任务池或邀请中领取任务后，将显示在这里。</p></div></div>`
+              }
             </div>
           </section>
         `;
@@ -3229,64 +3218,79 @@
         return index === milestones.findIndex((complete) => !complete) ? "current" : "";
       }
 
-      function renderWorkbench() {
+      function renderTaskCenter() {
         const selected = state.stages.find((stage) => stage.id === state.selectedStageId);
+        const claimedTasks = taskPoolRecords().filter((t) => state.claimedTaskIds.includes(t.id));
+        const activeTaskId = state.activeTaskId || (claimedTasks.length > 0 ? claimedTasks[0].id : null);
+        const activeTask = activeTaskId ? taskPoolRecords().find((t) => t.id === activeTaskId) : null;
         const passed = state.stages.filter((stage) => stage.status === "已通过").length;
-        const canRead = state.contractSigned && state.mock.scriptAccess === "有效";
+        const canSubmit = state.contractSigned && !state.taskClosed;
+
+        if (!activeTask) {
+          return `
+            <div class="page-heading">
+              <div>
+                <div class="eyebrow">Task center</div>
+                <h1>任务中心</h1>
+                <p>领取任务后在此进行阶段制作与成果提交，审核进度实时更新。</p>
+              </div>
+            </div>
+            <section class="card empty-state">
+              <div>
+                <span class="empty-symbol">空</span>
+                <h3>暂无进行中任务</h3>
+                <p>请先前往<button type="button" class="button button-primary" style="min-height:32px;margin:0 4px" data-client-view="market">任务池</button>领取任务，领取后的任务将在此处进行制作与交付。</p>
+              </div>
+            </section>
+          `;
+        }
+
         return `
           <div class="page-heading">
             <div>
-              <div class="eyebrow">Creative workspace</div>
-              <h1>创作工作台</h1>
-              <p>项目、合同、受控剧本、阶段提交与审核记录在同一工作台连续展示。</p>
+              <div class="eyebrow">Task center</div>
+              <h1>任务中心</h1>
+              <p>已领取任务的阶段制作、成果提交与审核进度管理。</p>
             </div>
-            ${badge(canRead ? "剧本权限有效" : `剧本${state.mock.scriptAccess}`, canRead ? "success" : "danger")}
+            ${badge(`${claimedTasks.length} 个进行中`, "violet")}
           </div>
 
           <div class="workspace">
             <aside class="card project-list">
-              <div class="panel-header"><div><h2>我的项目</h2><p>3 个进行中项目</p></div></div>
-              <button class="project-item is-active" type="button"><strong>《逆光而行》</strong><small>制作中 · ${passed}/6 阶段通过</small></button>
-              <button class="project-item" type="button" data-action="project-placeholder"><strong>《第二间办公室》</strong><small>试稿审核中</small></button>
-              <button class="project-item" type="button" data-action="project-placeholder"><strong>《第七码头》</strong><small>待签约</small></button>
+              <div class="panel-header"><div><h2>我的任务</h2><p>${claimedTasks.length} 个已领取</p></div></div>
+              ${claimedTasks.map((task) => `
+                <button class="project-item ${activeTaskId === task.id ? "is-active" : ""}" type="button" data-action="select-active-task" data-task-id="${task.id}">
+                  <strong>${task.title}</strong>
+                  <small>${task.id} · ${money(task.reward)} USDC</small>
+                </button>
+              `).join("")}
             </aside>
 
             <section class="workspace-main">
               <article class="card project-summary">
                 <div class="project-summary-top">
                   <div>
-                    <div class="chip-row">${badge("剧本创作", "info")}${badge(workflowRuntimeStatus())}</div>
-                    <h2>都市情感短剧《逆光而行》</h2>
-                    <p>唯一入选创作者：${state.selectedCreator || "待选定"} · 合同 YT-C-2026-018 ${state.contractSigned ? "已签署" : "待签署"}</p>
+                    <div class="chip-row">${badge(activeTask.type, "info")}${badge(activeTask.status)}${badge("已领取", "success")}</div>
+                    <h2>${activeTask.title}</h2>
+                    <p>任务编号 ${activeTask.id} · 报酬 ${money(activeTask.reward)} USDC · 交付截止 ${activeTask.deliverAt}</p>
                   </div>
-                  <div class="project-price"><small>任务公开总价</small><strong>${money(state.taskAmount)} USDC</strong></div>
-                </div>
-                <div class="timeline-bar">
-                  ${workflowSteps()
-                    .map(
-                      ([label, detail], index) => `
-                        <div class="timeline-step ${workflowStepClass(index)}">
-                          <strong>${label}</strong><small>${detail}</small>
-                        </div>
-                      `,
-                    )
-                    .join("")}
+                  <div class="project-price"><small>任务报酬</small><strong>${money(activeTask.reward)} USDC</strong></div>
                 </div>
               </article>
 
               <article class="card" style="margin-top:14px">
                 <div class="panel-header">
-                  <div><h2>制作阶段</h2><p>审核通过或驳回均不影响后续阶段继续制作</p></div>
+                  <div><h2>制作阶段</h2><p>每个阶段提交后进入审核，审核结果不影响后续阶段制作</p></div>
                   ${badge("并行审核", "info")}
                 </div>
-                <div class="parallel-note"><span class="note-symbol">↔</span><span><strong>并行规则：</strong>提交当前阶段后可继续下一阶段。被驳回阶段必须修改并最终通过，但不会锁住后续制作。</span></div>
+                <div class="parallel-note"><span class="note-symbol">↔</span><span><strong>并行规则：</strong>提交当前阶段后可继续下一阶段。被驳回阶段必须修改并重新提交，但不阻断后续制作。</span></div>
                 <div class="stage-list">${state.stages.map(renderStageCard).join("")}</div>
               </article>
             </section>
 
             <aside class="workspace-side">
               <article class="card">
-                <div class="panel-header"><div><h2>当前阶段</h2><p>交付要求与版本</p></div>${badge(selected.status)}</div>
+                <div class="panel-header"><div><h2>当前阶段</h2><p>交付与版本信息</p></div>${badge(selected.status)}</div>
                 <div class="detail-body">
                   <h3>${selected.name}</h3>
                   <p>${selected.scope}</p>
@@ -3297,19 +3301,19 @@
                     <div class="detail-row"><dt>修改次数</dt><dd>${selected.revisions} / ${selected.maxRevisions}</dd></div>
                   </dl>
                   <div class="review-note">${selected.note}</div>
-                  <button class="button button-primary button-block" style="margin-top:14px" type="button" data-action="submit-stage" ${selected.status === "已通过" || !state.contractSigned ? "disabled" : ""}>${!state.contractSigned ? "签约后可提交" : selected.status === "修改中" ? "提交修改版本" : "提交阶段成果"}</button>
+                  <button class="button button-primary button-block" style="margin-top:14px" type="button" data-action="submit-stage" ${selected.status === "已通过" || !canSubmit ? "disabled" : ""}>${selected.status === "修改中" ? "提交修改版本" : "提交阶段成果"}</button>
                 </div>
               </article>
 
               <article class="card secure-card">
-                <h3>完整剧本在线阅读器</h3>
-                <p>${canRead ? "合同已签署，仅允许在线查看并记录访问追踪码。" : "当前权限不满足，页面不会返回任何剧本正文。"}</p>
-                <button class="button button-soft button-block" style="margin-top:12px" type="button" data-action="read-script">${canRead ? "打开剧本" : "验证访问权限"}</button>
+                <h3>任务消息</h3>
+                <p>查看公司发送的与当前任务相关的消息与审核反馈。</p>
+                <button class="button button-soft button-block" style="margin-top:12px" type="button" data-action="view-task-messages" data-task-id="${activeTask.id}">查看任务消息</button>
               </article>
 
               <article class="card secure-card">
-                <h3>最终结算</h3>
-                <p>阶段审核不单独产生收入。全部阶段通过且公司最终验收后，全款一次性进入可提现余额。</p>
+                <h3>提交说明</h3>
+                <p>所有阶段成果必须以单个 ZIP 压缩包形式提交。平台自动进行安全扫描，审核结果不影响后续阶段制作。</p>
               </article>
             </aside>
           </div>
@@ -3331,6 +3335,9 @@
       function renderAccount() {
         const withdrawal = state.withdrawal;
         const hasOpenWithdrawal = withdrawal && ["提现审核中", "链上处理中", "状态未知"].includes(withdrawal.status);
+        const completedTasks = taskPoolRecords().filter((t) => t.status === "已完成").length;
+        const activeTasks = taskPoolRecords().filter((t) => ["创作中", "返修中", "审核中"].includes(t.status)).length;
+        const settledHistory = state.settlementHistory || [];
         return `
           <div class="page-heading">
             <div>
@@ -3340,13 +3347,19 @@
             </div>
             ${badge("账号正常", "success")}
           </div>
-          <div class="account-grid">
+          <div class="metric-grid">
+            ${metric("创作者等级", "5 星 ★★★★★", "顶级创作伙伴，可申请全部任务")}
+            ${metric("已完成任务", String(completedTasks), "累计成功交付")}
+            ${metric("进行中任务", String(activeTasks), "当前活跃项目")}
+            ${metric("入驻状态", "已通过", "可接单与提交试稿")}
+          </div>
+          <div class="account-grid" style="margin-top:20px">
             <section class="card balance-card">
               <small>可提现余额</small>
               <div class="balance-value">${money(state.balance)} USDC</div>
               <div class="balance-split">
                 <span><small>链上处理中</small><strong>${money(state.frozen)} USDC</strong></span>
-                <span><small>网络手续费</small><strong>公司承担</strong></span>
+                <span><small>累计已结算</small><strong>${money(state.settledAmount)} USDC</strong></span>
               </div>
               <button class="button button-primary" style="margin-top:22px;background:white;color:var(--green-900);border-color:white" type="button" data-action="withdraw" ${state.balance <= 0 || hasOpenWithdrawal ? "disabled" : ""}>${hasOpenWithdrawal ? "存在未决提现" : "申请提现"}</button>
             </section>
@@ -3361,6 +3374,7 @@
               ${withdrawal ? `<div class="review-note">最新申请：${money(withdrawal.amount)} USDC · ${withdrawal.status} · ${withdrawal.fundState || "余额已冻结"}${withdrawal.hash ? ` · ${withdrawal.hash}` : ""}</div>` : ""}
             </section>
           </div>
+          ${settledHistory.length > 0 ? `<section class="card" style="margin-top:14px"><div class="panel-header"><div><h2>结算历史</h2><p>已完成的链上付款记录</p></div>${badge(`${settledHistory.length} 笔`, "success")}</div><div class="data-table-wrap"><table><thead><tr><th>编号</th><th>金额</th><th>状态</th><th>交易哈希</th><th>时间</th></tr></thead><tbody>${settledHistory.map((s) => `<tr><td>${s.id}</td><td>${money(s.amount)} USDC</td><td>${badge(s.status, "success")}</td><td><small>${s.hash}</small></td><td><small>${new Date(s.time).toLocaleString("zh-CN")}</small></td></tr>`).join("")}</tbody></table></div></section>` : ""}
           <section class="card" style="margin-top:14px">
             <div class="panel-header"><div><h2>资产状态</h2><p>完整覆盖余额冻结、链上处理中、到账和失败退回</p></div></div>
             <div class="status-catalog">
@@ -3426,18 +3440,29 @@
       }
 
       function renderDashboard() {
-        const inProgress = taskPoolRecords().filter((task) => ["创作中", "返修中", "审核中"].includes(task.status)).length;
-        const pending = taskPoolRecords().filter((task) => ["待选人", "邀请中", "申请中"].includes(task.status)).length;
+        const allTasks = taskPoolRecords();
+        const completed = allTasks.filter((task) => task.status === "已完成").length;
+        const inProgress = allTasks.filter((task) => ["创作中", "返修中", "审核中"].includes(task.status)).length;
+        const pending = allTasks.filter((task) => ["待选人", "邀请中", "申请中", "已分配"].includes(task.status)).length;
+        const failed = allTasks.filter((task) => ["失败", "申诉中"].includes(task.status)).length;
+        const pendingSettlement = (state.finalAccepted ? 0 : state.taskAmount) + state.frozen;
+        const totalTaskCount = allTasks.length;
         return `
           <div class="admin-page-title">
             <div><h1>运营看板</h1><p>聚焦任务规模、制作与审核进度、结算金额和履约质量。所有数值均为本地 Mock 数据。</p></div>
             <button class="button button-primary" type="button" data-action="create-task">＋ 发布任务</button>
           </div>
           <div class="metric-grid">
-            ${metric("已发布任务", String(taskPoolRecords().length), state.publishedDraft ? "原始 10 条 + 1 条本次发布" : "覆盖全部原任务状态")}
+            ${metric("任务总数", String(totalTaskCount), `已完成 ${completed} · 进行中 ${inProgress} · 待分配 ${pending} · 异常 ${failed}`)}
+            ${metric("已完成任务", String(completed), "已交付并验收通过")}
             ${metric("制作进行中", String(inProgress), "阶段制作与审核并行")}
-            ${metric("待选与待签", String(pending + 1), "包含唯一入选和签约超时")}
-            ${metric("待结算金额", "18,600 USDC", "最终验收后一次性入账")}
+            ${metric("待选与待签", String(pending), "等待试稿筛选与签约")}
+          </div>
+          <div class="metric-grid" style="margin-top:14px">
+            ${metric("需结算金额", `${money(pendingSettlement)} USDC`, state.finalAccepted ? "已进入可提现余额" : "含最终验收待入账")}
+            ${metric("已结算金额", `${money(state.settledAmount)} USDC`, "链上付款已完成")}
+            ${metric("可提现余额", `${money(state.balance)} USDC`, state.frozen > 0 ? `另有 ${money(state.frozen)} USDC 冻结中` : "创作者随时可申请提现")}
+            ${metric("异常任务", String(failed), "失败或申诉中的任务")}
           </div>
           <div class="dashboard-grid">
             <section class="card">
@@ -3628,6 +3653,10 @@
           `;
         }
         if (tab === "stages") {
+          const submissionFiles = [
+            { name: "人物与世界观_V2.zip", size: "18.2 MB", version: "V2", submittedAt: "2026-08-06 14:30", sha256: "a3f8...b21c" },
+            { name: "人物关系图_V1.pdf", size: "4.7 MB", version: "V1", submittedAt: "2026-08-05 09:15", sha256: "c7d2...8e4a" },
+          ];
           return `
             <div class="split-grid">
               <section class="card" style="box-shadow:none">
@@ -3647,6 +3676,40 @@
                 </div>
               </aside>
             </div>
+            <section class="card" style="margin-top:14px;box-shadow:none">
+              <div class="panel-header">
+                <div><h2>用户提交资料</h2><p>创作者提交的阶段成果文件，可在线预览或下载到本地</p></div>
+                ${badge(`${submissionFiles.length} 个文件`, "info")}
+              </div>
+              <div class="data-table-wrap"><table>
+                <thead><tr><th>文件名</th><th>版本</th><th>大小</th><th>提交时间</th><th>SHA256</th><th>操作</th></tr></thead>
+                <tbody>
+                  ${submissionFiles.map((file) => `
+                    <tr>
+                      <td><strong>${file.name}</strong></td>
+                      <td>${file.version}</td>
+                      <td>${file.size}</td>
+                      <td>${file.submittedAt}</td>
+                      <td><small style="font-family:monospace">${file.sha256}</small></td>
+                      <td>
+                        <div class="button-row">
+                          <button class="button button-secondary" style="min-height:30px;font-size:10px" type="button" data-action="preview-file" data-file-name="${file.name}">预览</button>
+                          <button class="button button-primary" style="min-height:30px;font-size:10px" type="button" data-action="download-file" data-file-name="${file.name}">下载</button>
+                        </div>
+                      </td>
+                    </tr>
+                  `).join("")}
+                </tbody>
+              </table></div>
+            </section>
+            <section class="card" style="margin-top:14px;box-shadow:none">
+              <div class="panel-header"><div><h2>任务消息</h2><p>按任务维度向创作者发送通知与反馈信息</p></div><button class="button button-primary" type="button" data-action="open-task-message" data-task-id="${selectedTask.id}">发送消息</button></div>
+              <div class="side-list">
+                <div class="alert-row"><strong>审核提醒 · 2026-08-05</strong><small>人物小传已收到，审核将在 24 小时内完成。</small></div>
+                <div class="alert-row"><strong>修改通知 · 2026-08-06</strong><small>人物关系图需要调整，请补充主要人物的动机描述。</small></div>
+                <div class="alert-row"><strong>阶段通过 · 2026-08-06</strong><small>人物与世界观阶段已通过审核，可继续后续制作。</small></div>
+              </div>
+            </section>
           `;
         }
         if (tab === "final") {
@@ -3690,27 +3753,87 @@
       }
 
       function renderAdminUsers() {
+        const userTab = state.userAdminTab || "list";
         return `
-          <div class="admin-page-title"><div><h1>用户与星级</h1><p>创作者公开注册后必须通过公司审核，才能接单和提交试稿。</p></div>${badge("7 个状态样例", "info")}</div>
+          <div class="admin-page-title">
+            <div><h1>用户与星级</h1><p>创作者公开注册后必须通过公司审核，才能接单和提交试稿；管理端可调整星级与账号状态。</p></div>
+            <div class="button-row">
+              <button class="button ${userTab === 'list' ? 'button-primary' : 'button-secondary'}" type="button" data-action="user-tab" data-user-tab="list">用户列表</button>
+              <button class="button ${userTab === 'onboarding' ? 'button-primary' : 'button-secondary'}" type="button" data-action="user-tab" data-user-tab="onboarding">入驻审核</button>
+            </div>
+          </div>
+          ${userTab === "onboarding" ? renderOnboardingPanel() : renderUserListPanel()}
+        `;
+      }
+
+      function renderUserListPanel() {
+        return `
           <section class="card">
-            <div class="panel-header"><div><h2>新人入驻审核</h2><p>作品、地区、账号状态与审核结论</p></div></div>
+            <div class="panel-header">
+              <div><h2>创作者管理（${state.userList.length} 人）</h2><p>可调整用户星级、账号状态与地区信息，变更写入审计记录</p></div>
+              ${badge("管理员可编辑", "info")}
+            </div>
             <div class="data-table-wrap"><table>
-              <thead><tr><th>创作者</th><th>地区</th><th>状态</th><th>作品</th><th>提交时间</th><th>操作</th></tr></thead>
-              <tbody>${onboardingUsers.map(([name, region, status, works, time]) => `<tr><td><div class="inline-user"><span class="avatar">${name[0]}</span><strong>${name}</strong></div></td><td>${region}</td><td>${badge(status)}</td><td>${works}</td><td>${time}</td><td><button class="button button-secondary" style="min-height:33px" type="button" data-action="user-review">查看审核</button></td></tr>`).join("")}</tbody>
+              <thead><tr><th>创作者</th><th>ID</th><th>星级</th><th>地区</th><th>账号状态</th><th>入驻状态</th><th>操作</th></tr></thead>
+              <tbody>${state.userList.map((user) => `
+                <tr>
+                  <td><div class="inline-user"><span class="avatar">${user.name[0]}</span><strong>${user.name}</strong></div></td>
+                  <td><small>${user.id}</small></td>
+                  <td>${renderStarBadge(user.stars)}</td>
+                  <td>${user.region}</td>
+                  <td>${badge(user.status)}</td>
+                  <td>${badge(user.onboarded ? "已入驻" : "未入驻")}</td>
+                  <td>
+                    <div class="button-row">
+                      <button class="button button-secondary" style="min-height:30px;font-size:10px" type="button" data-action="adjust-star" data-user-id="${user.id}" data-direction="up" ${user.stars >= 5 ? "disabled" : ""}>升星</button>
+                      <button class="button button-secondary" style="min-height:30px;font-size:10px" type="button" data-action="adjust-star" data-user-id="${user.id}" data-direction="down" ${user.stars <= 1 ? "disabled" : ""}>降星</button>
+                      <button class="button ${user.status === '正常' ? 'button-danger' : 'button-primary'}" style="min-height:30px;font-size:10px" type="button" data-action="toggle-user-status" data-user-id="${user.id}">${user.status === '正常' ? '冻结' : '恢复'}</button>
+                    </div>
+                  </td>
+                </tr>
+              `).join("")}</tbody>
             </table></div>
           </section>
+          <section class="card" style="margin-top:14px">
+            <div class="panel-header"><div><h2>星级规则说明</h2><p>星级决定任务池可见范围与接单权限</p></div></div>
+            <div class="status-catalog">
+              <article class="status-sample">${badge("1")}<h4>1 星</h4><p>新入驻/未评级，仅可申请 0-1 星任务</p></article>
+              <article class="status-sample">${badge("2")}<h4>2 星</h4><p>完成 1-3 次交付，可申请 2-3 星任务</p></article>
+              <article class="status-sample">${badge("3")}<h4>3 星</h4><p>完成 3+ 次按时交付，可申请 2-3 星任务</p></article>
+              <article class="status-sample">${badge("4")}<h4>4 星</h4><p>多次高质量按时交付，可申请 4-5 星任务</p></article>
+              <article class="status-sample">${badge("5")}<h4>5 星</h4><p>顶级创作伙伴，可申请全部任务</p></article>
+            </div>
+          </section>
+        `;
+      }
+
+      function renderStarBadge(stars) {
+        return `<span style="display:inline-flex;align-items:center;gap:2px;font-weight:800;font-size:11px">${"★".repeat(stars)}<span style="color:var(--muted-light)">${"★".repeat(5 - stars)}</span></span>`;
+      }
+
+      function renderOnboardingPanel() {
+        return `
+          <section class="card">
+            <div class="panel-header"><div><h2>新人入驻审核</h2><p>作品、地区、账号状态与审核结论</p></div><button class="button button-primary" type="button" data-action="batch-approve-onboarding">批量通过</button></div>
+            <div class="data-table-wrap"><table>
+              <thead><tr><th>创作者</th><th>地区</th><th>状态</th><th>作品</th><th>提交时间</th><th>操作</th></tr></thead>
+              <tbody>${onboardingUsers.map(([name, region, status, works, time]) => `<tr><td><div class="inline-user"><span class="avatar">${name[0]}</span><strong>${name}</strong></div></td><td>${region}</td><td>${badge(status)}</td><td>${works}</td><td>${time}</td><td><div class="button-row"><button class="button button-primary" style="min-height:30px;font-size:10px" type="button" data-action="approve-onboarding" data-user-name="${name}">通过</button><button class="button button-secondary" style="min-height:30px;font-size:10px" type="button" data-action="reject-onboarding" data-user-name="${name}">拒绝</button></div></td></tr>`).join("")}</tbody>
+            </table></div>
+          </section>
+          <section class="card" style="margin-top:14px"><div class="panel-header"><div><h2>入驻审核状态全景</h2><p>7 个状态样例覆盖完整流程</p></div>${badge("7 个状态", "info")}</div><div class="status-catalog">${renderStatusGroup("onboarding")}</div></section>
         `;
       }
 
       function renderAdminSettlement() {
         const withdrawal = state.withdrawal;
         const canReconcile = withdrawal && ["提现审核中", "链上处理中", "状态未知"].includes(withdrawal.status);
+        const settledList = state.settlementHistory || [];
         return `
           <div class="admin-page-title"><div><h1>结算中心</h1><p>通用链上适配器先行，具体链与稳定币待配置。公司承担网络手续费，平台不托管用户私钥。</p></div>${badge("单链 · 单稳定币待配置", "info")}</div>
           <div class="metric-grid">
+            ${metric("需结算金额", `${money(state.frozen + (state.finalAccepted ? 0 : state.taskAmount))} USDC`, state.frozen > 0 ? `冻结中 ${money(state.frozen)} USDC` : "等待最终验收")}
+            ${metric("已结算金额", `${money(state.settledAmount)} USDC`, `累计 ${settledList.length} 笔链上付款`)}
             ${metric("可提现余额", `${money(state.balance)} USDC`, "创作者账户余额")}
-            ${metric("提现审核中", withdrawal?.status === "提现审核中" ? "1 笔" : "0 笔", "相应余额已冻结")}
-            ${metric("链上处理中", `${money(state.frozen)} USDC`, "禁止重复付款")}
             ${metric("网络手续费", "公司承担", "创作者足额到账")}
           </div>
           <section class="card" style="margin-top:14px">
@@ -3730,6 +3853,7 @@
             }
           </section>
           <section class="card" style="margin-top:14px"><div class="panel-header"><div><h2>结算状态全景</h2><p>完整恢复路径</p></div></div><div class="status-catalog">${renderStatusGroup("finance")}</div></section>
+          ${settledList.length > 0 ? `<section class="card" style="margin-top:14px"><div class="panel-header"><div><h2>已结算记录</h2><p>链上付款完成的历史记录</p></div>${badge(`${settledList.length} 笔`, "success")}</div><div class="data-table-wrap"><table><thead><tr><th>结算编号</th><th>创作者</th><th>金额</th><th>状态</th><th>交易哈希</th><th>时间</th></tr></thead><tbody>${settledList.map((s) => `<tr><td>${s.id}</td><td>${s.user}</td><td>${money(s.amount)} USDC</td><td>${badge(s.status, "success")}</td><td><small>${s.hash}</small></td><td><small>${new Date(s.time).toLocaleString("zh-CN")}</small></td></tr>`).join("")}</tbody></table></div></section>` : ""}
         `;
       }
 
@@ -3878,6 +4002,62 @@
             <div class="modal-footer"><button class="button button-primary" type="button" data-action="close-modal">关闭预览</button></div>
           `;
         }
+        if (type === "file-preview") {
+          modal.classList.add("wide");
+          modalContent.innerHTML = `
+            <div class="modal-header"><div><h2 id="modal-title">文件预览：${escapeHtml(payload.fileName)}</h2><p>在线预览 · 只读模式</p></div><button class="icon-button" type="button" data-action="close-modal" aria-label="关闭弹窗">×</button></div>
+            <div class="modal-body">
+              <div class="script-reader">
+                <div class="script-copy">
+                  <strong>文件内容预览</strong><br /><br />
+                  文件名：${escapeHtml(payload.fileName)}<br />
+                  类型：ZIP / PDF 混合包<br />
+                  扫描结果：安全扫描通过<br /><br />
+                  <strong>阶段一：人物与世界观</strong><br /><br />
+                  一、主要人物<br />
+                  1. 林澈（28岁）—— 便利店店长，沉默寡言但洞察力强。<br />
+                  2. 苏晚（26岁）—— 广告撰稿人，习惯在便利店度过凌晨。<br />
+                  3. 沈时衍（32岁）—— 神秘来信的寄件人，十年前与林澈有过交集。<br /><br />
+                  二、世界观<br />
+                  现代都市背景，以24小时便利店为叙事枢纽，串联六组陌生人命运。<br />
+                  时间线非线性交错，每集独立但共享世界。<br /><br />
+                  【原型示例内容，实际文件包含完整创作稿】
+                </div>
+                <div class="watermark">${Array.from({ length: 8 }, () => "<span>预览模式 · 仅管理员可见 · 禁止下载</span>").join("")}</div>
+              </div>
+            </div>
+            <div class="modal-footer">
+              <button class="button button-secondary" type="button" data-action="close-modal">关闭预览</button>
+              <button class="button button-primary" type="button" data-action="download-file" data-file-name="${escapeHtml(payload.fileName)}">下载文件</button>
+            </div>
+          `;
+        }
+        if (type === "task-message") {
+          const taskId = payload.taskId;
+          const task = taskPoolRecords().find((t) => t.id === taskId) || workflowTask;
+          state.taskMessageDraft = state.taskMessageDraft || "";
+          state.taskMessageHistory = state.taskMessageHistory || [];
+          modal.classList.add("wide");
+          modalContent.innerHTML = `
+            <div class="modal-header"><div><h2 id="modal-title">任务消息——${task.title}</h2><p>任务编号：${taskId} · 消息将通知到创作者客户端</p></div><button class="icon-button" type="button" data-action="close-modal" aria-label="关闭弹窗">×</button></div>
+            <div class="modal-body">
+              <div class="side-list" style="margin-bottom:16px">
+                <div class="alert-row"><strong>系统通知 · 2026-08-05</strong><small>人物小传已收到，审核将在 24 小时内完成。</small></div>
+                <div class="alert-row"><strong>审核反馈 · 2026-08-06</strong><small>人物关系图需要调整，请补充主要人物的动机描述。</small></div>
+                <div class="alert-row"><strong>审核通过 · 2026-08-06</strong><small>人物与世界观阶段已通过审核，可继续后续制作。</small></div>
+              </div>
+              <div class="form-field">
+                <label for="task-message-body">发送新消息</label>
+                <textarea id="task-message-body" placeholder="输入消息内容，将通知到创作者客户端...">${escapeHtml(state.taskMessageDraft)}</textarea>
+              </div>
+              <div class="parallel-note"><span class="note-symbol">✉</span><span>消息按任务维度发送，创作者可在任务中心的"任务消息"模块查看。</span></div>
+            </div>
+            <div class="modal-footer">
+              <button class="button button-secondary" type="button" data-action="close-modal">取消</button>
+              <button class="button button-primary" type="button" data-action="send-task-message" data-task-id="${taskId}">发送消息</button>
+            </div>
+          `;
+        }
         modal.showModal();
       }
 
@@ -4016,7 +4196,40 @@
         }
         if (action === "notifications") showToast("3 条 Mock 待办", "未连接真实通知服务。");
         if (action === "role") showToast("当前为全权限演示账号", "正式产品不允许用户自行切换内部角色。");
-        if (action === "project-placeholder") showToast("项目已保留", "原项目数据未被修改，此原型聚焦《逆光而行》新增流程。");
+        if (action === "project-placeholder") showToast("项目已保留", "原项目数据未被修改，此原型聚焦任务中心新流程。");
+        if (action === "claim-task") {
+          const taskId = button.dataset.taskId;
+          if (!state.claimedTaskIds.includes(taskId)) {
+            state.claimedTaskIds.push(taskId);
+            state.activeTaskId = taskId;
+            audit();
+            render();
+            const task = taskPoolRecords().find((t) => t.id === taskId);
+            showToast("任务已领取", `${task?.title || taskId} 已进入任务中心，可开始制作。`);
+          }
+        }
+        if (action === "decline-task") {
+          const taskId = button.dataset.taskId;
+          audit();
+          showToast("已拒绝任务", "该任务已从待处理列表中移除。", "warn");
+        }
+        if (action === "select-active-task") {
+          state.activeTaskId = button.dataset.taskId;
+          render();
+        }
+        if (action === "preview-file") {
+          openModal("file-preview", { fileName: button.dataset.fileName });
+        }
+        if (action === "download-file") {
+          audit();
+          showToast("文件下载已开始", `${button.dataset.fileName} · Mock 下载（原型不读取真实文件）。`);
+        }
+        if (action === "open-task-message") {
+          openModal("task-message", { taskId: button.dataset.taskId });
+        }
+        if (action === "view-task-messages") {
+          openModal("task-message", { taskId: button.dataset.taskId });
+        }
         if (action === "application-detail") showToast("记录已打开", "试稿、结果、合同与版权边界均已留痕。");
         if (action === "create-task") {
           if (!hasPermission(0)) {
@@ -4027,6 +4240,46 @@
           }
         }
         if (action === "user-review") showToast(`入驻审核：${state.mock.onboarding}`, "审核结果来自开发者演示面板。");
+        if (action === "user-tab") {
+          state.userAdminTab = button.dataset.userTab;
+          render();
+        }
+        if (action === "adjust-star") {
+          const userId = button.dataset.userId;
+          const direction = button.dataset.direction;
+          const user = state.userList.find((u) => u.id === userId);
+          if (user) {
+            if (direction === "up" && user.stars < 5) user.stars += 1;
+            if (direction === "down" && user.stars > 1) user.stars -= 1;
+            audit();
+            render();
+            showToast(`${user.name} 星级已调整`, `当前等级：${user.stars} 星`);
+          }
+        }
+        if (action === "toggle-user-status") {
+          const userId = button.dataset.userId;
+          const user = state.userList.find((u) => u.id === userId);
+          if (user) {
+            user.status = user.status === "正常" ? "冻结" : "正常";
+            audit();
+            render();
+            showToast(`${user.name} 状态已更新`, `当前：${user.status}`);
+          }
+        }
+        if (action === "approve-onboarding") {
+          const userName = button.dataset.userName;
+          audit();
+          showToast(`${userName} 入驻审核已通过`, "创作者可接单和提交试稿。");
+        }
+        if (action === "reject-onboarding") {
+          const userName = button.dataset.userName;
+          audit();
+          showToast(`${userName} 入驻审核已拒绝`, "已记入审计日志。", "danger");
+        }
+        if (action === "batch-approve-onboarding") {
+          audit();
+          showToast("批量入驻审核通过", "所有待审核申请已通过。");
+        }
         if (action === "save-permissions") {
           document.querySelectorAll("[data-permission-role]").forEach((input) => {
             const row = state.permissions.find(([role]) => role === input.dataset.permissionRole);
@@ -4271,6 +4524,8 @@
             state.withdrawal.status = "已到账";
             state.withdrawal.fundState = "已永久扣除";
             state.withdrawal.hash = "0x8f2a••••mock-success";
+            state.settledAmount += state.withdrawal.amount;
+            state.settlementHistory.push({ id: `SETTLE-${Date.now()}`, amount: state.withdrawal.amount, user: state.selectedCreator || "创作者", status: "已到账", time: new Date().toISOString(), hash: state.withdrawal.hash });
             state.frozen = Math.max(0, state.frozen - state.withdrawal.amount);
             render();
             showToast("模拟链上付款成功", "交易哈希已记录，冻结金额正式扣除。");
@@ -4294,6 +4549,17 @@
           render();
           if (restoreTriggerFocus) document.querySelector('[data-action="developer"]')?.focus();
           showToast("演示状态已重置", "已恢复原任务内容与推荐业务路径。");
+        }
+        if (action === "send-task-message") {
+          const body = document.getElementById("task-message-body")?.value;
+          if (!body?.trim()) {
+            showToast("消息不能为空", "请输入消息内容后发送。", "danger");
+            return;
+          }
+          state.taskMessageDraft = "";
+          audit();
+          modal.close();
+          showToast("消息已发送", `任务消息已通知到创作者客户端。`);
         }
       });
 
