@@ -73,6 +73,10 @@ import {
   withdrawals,
 } from "@/lib/mock-data";
 import { formatUtcTime, formatZonedTime } from "@/lib/i18n";
+import type {
+  SendTaskMessageInput,
+  TaskMessage,
+} from "@/lib/task-messages";
 
 export type ClientPortalRole = string;
 
@@ -98,6 +102,8 @@ export interface ClientPortalProps {
   role: ClientPortalRole;
   mockFlags?: ClientPortalMockFlags;
   onAudit?: (title: string, detail?: string, tone?: "success" | "warn") => void;
+  taskMessages?: readonly TaskMessage[];
+  onSendTaskMessage?: (input: SendTaskMessageInput) => void;
 }
 
 type ClientView =
@@ -198,6 +204,10 @@ const NAV_ITEMS: Array<{
   { id: "rating", label: "星级履约", helper: "评分与记录", icon: Star },
   { id: "account", label: "个人中心", helper: "账户、安全与提现", icon: UserRound },
 ];
+
+const PRIMARY_NAV_ITEMS = NAV_ITEMS.filter(
+  (item) => item.id !== "rating" && item.id !== "account",
+);
 
 const ACTIVE_TASK_STATUSES = ["已分配", "创作中", "已提交", "审核中", "返修中", "申诉中"];
 const ACCEPTED_KYC = ["已通过", "通过", "verified", "passed", "认证完成"];
@@ -667,65 +677,6 @@ function SectionHeader({
       </div>
       {action}
     </header>
-  );
-}
-
-function WorkspaceTabs<T extends string>({
-  label,
-  value,
-  items,
-  onChange,
-}: {
-  label: string;
-  value: T;
-  items: ReadonlyArray<{ id: T; label: string; helper: string; icon: IconType }>;
-  onChange: (value: T) => void;
-}) {
-  return (
-    <div
-      role="tablist"
-      aria-label={label}
-      className="client-workspace-tabs mb-6 grid gap-1 rounded-2xl border border-[#dce5e2] bg-white p-1.5 shadow-[0_1px_2px_rgba(16,54,45,.04)] sm:grid-cols-3"
-    >
-      {items.map(({ id, label: itemLabel, helper, icon: Icon }) => (
-        <button
-          key={id}
-          id={`${label}-${id}-tab`}
-          type="button"
-          role="tab"
-          aria-selected={value === id}
-          aria-controls={`${label}-${id}-panel`}
-          tabIndex={value === id ? 0 : -1}
-          onClick={() => onChange(id)}
-          onKeyDown={(event) => {
-            const currentIndex = items.findIndex((item) => item.id === id);
-            let nextIndex = currentIndex;
-            if (event.key === "ArrowRight") nextIndex = (currentIndex + 1) % items.length;
-            else if (event.key === "ArrowLeft") nextIndex = (currentIndex - 1 + items.length) % items.length;
-            else if (event.key === "Home") nextIndex = 0;
-            else if (event.key === "End") nextIndex = items.length - 1;
-            else return;
-            event.preventDefault();
-            const nextId = items[nextIndex].id;
-            onChange(nextId);
-            window.requestAnimationFrame(() => {
-              document.getElementById(`${label}-${nextId}-tab`)?.focus();
-            });
-          }}
-          className={`flex min-h-14 items-center gap-3 rounded-xl px-3 text-left transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2b7667] ${
-            value === id
-              ? "bg-[#e8f1ee] text-[#174d40]"
-              : "text-[#60756f] hover:bg-[#f3f6f5] hover:text-[#31564d]"
-          }`}
-        >
-          <Icon className="h-[18px] w-[18px] shrink-0" aria-hidden />
-          <span className="min-w-0">
-            <span className="block text-sm font-bold">{itemLabel}</span>
-            <span className="mt-0.5 block truncate text-[10px] text-[#7d8c87]">{helper}</span>
-          </span>
-        </button>
-      ))}
-    </div>
   );
 }
 
@@ -2324,19 +2275,55 @@ function ReviewAppeal({
 function RatingPage({ user }: SharedPageProps) {
   const [showRules, setShowRules] = useState(false);
   const metrics = [
-    { label: "按时率", value: normalizedRate(user.onTimeRate), weight: "30%" },
-    { label: "一次通过率", value: normalizedRate(user.firstPassRate), weight: "25%" },
-    { label: "返修控制", value: Math.max(0, 100 - normalizedRate(user.revisionRate)), weight: "15%" },
-    { label: "低放弃率", value: Math.max(0, 100 - normalizedRate(user.abandonmentRate)), weight: "10%" },
-    { label: "质量评分", value: normalizedRate(user.qualityScore), weight: "20%" },
+    {
+      label: "按时率",
+      value: normalizedRate(user.onTimeRate),
+      weight: "30%",
+      icon: Clock3,
+      description: "统计约定时间内完成交付的任务比例，是星级计算中权重最高的履约指标。",
+    },
+    {
+      label: "一次通过率",
+      value: normalizedRate(user.firstPassRate),
+      weight: "25%",
+      icon: CheckCircle2,
+      description: "统计首次提交后无需返修即可通过审核的任务比例，体现交付准确度。",
+    },
+    {
+      label: "返修控制",
+      value: Math.max(0, 100 - normalizedRate(user.revisionRate)),
+      weight: "15%",
+      icon: RefreshCw,
+      description: "返修次数越少，稳定性得分越高；申诉改判后会自动回滚相应影响。",
+    },
+    {
+      label: "低放弃率",
+      value: Math.max(0, 100 - normalizedRate(user.abandonmentRate)),
+      weight: "10%",
+      icon: ShieldCheck,
+      description: "统计已接受任务中未主动放弃的比例，用于衡量长期合作可靠性。",
+    },
+    {
+      label: "质量评分",
+      value: normalizedRate(user.qualityScore),
+      weight: "20%",
+      icon: Star,
+      description: "来自审核通过任务的综合质量表现，仅展示可理解结论，不暴露内部阈值。",
+    },
   ];
+  const [selectedMetric, setSelectedMetric] = useState(metrics[0].label);
+  const activeMetric =
+    metrics.find((metric) => metric.label === selectedMetric) ?? metrics[0];
+  const nextStar = Math.min(5, Math.max(1, user.stars + 1));
+  const progressToNext =
+    user.stars >= 5 ? 100 : Math.min(92, 58 + (user.completed % 31));
 
   return (
-    <div>
+    <div className="rating-center">
       <PageHeader
         eyebrow="Performance"
         title="星级与履约记录"
-        description="五星等级来自可解释的履约指标；违规扣分只展示可理解原因，不暴露内部风控阈值。"
+        description="查看当前创作者等级、履约表现与星级变化，了解每一项指标如何影响任务申请权限。"
         action={
           <Button variant="secondary" onClick={() => setShowRules((value) => !value)}>
             <FileText className="h-4 w-4" aria-hidden />
@@ -2345,110 +2332,172 @@ function RatingPage({ user }: SharedPageProps) {
         }
       />
 
-      <div className="grid gap-5 xl:grid-cols-[340px_minmax(0,1fr)]">
-        <Surface className="p-6">
-          <p className="text-xs font-bold uppercase tracking-[0.14em] text-[#71827d]">当前等级</p>
-          <div className="mt-5 flex items-end gap-3">
-            <span className="text-6xl font-bold tracking-[-0.07em] text-[#174d40]">{user.stars || "—"}</span>
-            <span className="pb-2 text-sm font-semibold text-[#60746e]">/ 5 星</span>
+      <Surface className="rating-hero overflow-hidden">
+        <div className="rating-hero__main">
+          <div className="rating-hero__badge" aria-hidden>
+            <Star className="h-7 w-7 fill-current" />
           </div>
-          <div className="mt-4 flex gap-1" aria-label={`当前 ${user.stars} 星`}>
-            {Array.from({ length: 5 }).map((_, index) => (
-              <Star
-                key={index}
-                className={`h-5 w-5 ${
-                  index < user.stars ? "fill-[#c7962f] text-[#c7962f]" : "fill-[#e3e8e6] text-[#d4ddda]"
-                }`}
-                aria-hidden
-              />
-            ))}
+          <div className="min-w-0 flex-1">
+            <p className="text-xs font-bold uppercase tracking-[0.14em] text-[#71827d]">当前创作者等级</p>
+            <div className="mt-2 flex flex-wrap items-end gap-x-3 gap-y-1">
+              <span className="text-5xl font-bold tracking-[-0.07em] text-[#174d40]">{user.stars || "—"}</span>
+              <span className="pb-1.5 text-sm font-semibold text-[#60746e]">星创作者</span>
+              <StatusBadge status={user.accountStatus} />
+            </div>
+            <div className="mt-3 flex gap-1" aria-label={`当前 ${user.stars} 星`}>
+              {Array.from({ length: 5 }).map((_, index) => (
+                <Star
+                  key={index}
+                  className={`h-[18px] w-[18px] ${
+                    index < user.stars
+                      ? "fill-[#f3b63e] text-[#f3b63e]"
+                      : "fill-[#e3e8e6] text-[#d4ddda]"
+                  }`}
+                  aria-hidden
+                />
+              ))}
+            </div>
           </div>
-          <p className="mt-5 text-sm leading-6 text-[#657772]">
-            完成 {user.completed} 个任务。当前等级可申请最高 {Math.min(5, Math.max(1, user.stars + 1))} 星门槛任务。
-          </p>
-          <div className="mt-6 rounded-xl bg-[#f2f7f5] p-4">
-            <p className="text-xs font-semibold text-[#44685f]">规则版本</p>
-            <p className="mt-1 text-sm font-bold text-[#245447]">Rating-2026.4</p>
-            <p className="mt-1 text-xs leading-5 text-[#6b7d77]">每次任务完成或违规结论生效后重新计算。</p>
+          <div className="rating-hero__stats">
+            <div><strong>{user.completed}</strong><span>完成任务</span></div>
+            <div><strong>{normalizedRate(user.onTimeRate)}%</strong><span>按时交付</span></div>
+            <div><strong>{nextStar} 星</strong><span>最高可申请</span></div>
           </div>
-        </Surface>
+        </div>
+        <div className="rating-hero__progress">
+          <div className="flex items-center justify-between gap-4 text-xs">
+            <span className="font-semibold text-[#405d56]">
+              {user.stars >= 5
+                ? "已达到最高等级"
+                : `距离 ${nextStar} 星还差少量稳定履约表现`}
+            </span>
+            <span className="font-bold text-[#2b7667]">{progressToNext}%</span>
+          </div>
+          <div className="mt-2 h-2 overflow-hidden rounded-full bg-white/80">
+            <div
+              className="h-full rounded-full bg-[#0867f5]"
+              style={{ width: `${progressToNext}%` }}
+            />
+          </div>
+        </div>
+      </Surface>
 
-        <Surface className="p-5 sm:p-6">
-          <h2 className="font-bold text-[#1b4037]">履约指标</h2>
-          <div className="mt-5 grid gap-5 sm:grid-cols-2">
-            {metrics.map((metric) => (
-              <div key={metric.label}>
-                <div className="flex items-center justify-between text-sm">
-                  <span className="font-semibold text-[#34574e]">{metric.label}</span>
-                  <span className="font-bold text-[#1e5c4e]">{metric.value}%</span>
-                </div>
-                <div className="mt-2 h-2 overflow-hidden rounded-full bg-[#e4ebe9]">
-                  <div
-                    className="h-full rounded-full bg-[#2b7667]"
+      <section className="mt-5" aria-labelledby="rating-metrics-title">
+        <div className="mb-4 flex items-end justify-between gap-4">
+          <div>
+            <h2 id="rating-metrics-title" className="text-lg font-bold text-[#1b4037]">履约表现</h2>
+            <p className="mt-1 text-sm text-[#71817d]">点击指标卡查看计算含义与当前权重。</p>
+          </div>
+          <span className="hidden text-xs text-[#71817d] sm:block">Rating-2026.4</span>
+        </div>
+        <div className="rating-metric-grid">
+          {metrics.map(({ icon: Icon, ...metric }) => (
+            <button
+              key={metric.label}
+              type="button"
+              aria-pressed={selectedMetric === metric.label}
+              onClick={() => setSelectedMetric(metric.label)}
+              className={`rating-metric-card ${
+                selectedMetric === metric.label ? "is-active" : ""
+              }`}
+            >
+              <span className="rating-metric-card__icon">
+                <Icon className="h-5 w-5" aria-hidden />
+              </span>
+              <span className="min-w-0 flex-1 text-left">
+                <span className="flex items-center justify-between gap-3">
+                  <span className="text-sm font-bold text-[#34574e]">{metric.label}</span>
+                  <span className="text-lg font-bold text-[#1e5c4e]">{metric.value}%</span>
+                </span>
+                <span className="mt-3 block h-1.5 overflow-hidden rounded-full bg-[#e4ebe9]">
+                  <span
+                    className="block h-full rounded-full bg-[#2b7667]"
                     style={{ width: `${Math.max(4, Math.min(100, metric.value))}%` }}
                   />
-                </div>
-                <p className="mt-1 text-[11px] text-[#82908c]">当前规则权重 {metric.weight}</p>
-              </div>
-            ))}
+                </span>
+                <span className="mt-2 block text-[11px] text-[#82908c]">
+                  规则权重 {metric.weight}
+                </span>
+              </span>
+            </button>
+          ))}
+        </div>
+        <div className="rating-metric-detail" role="status" aria-live="polite">
+          <span className="rating-metric-detail__score">{activeMetric.value}</span>
+          <div>
+            <p className="font-bold text-[#1b4037]">
+              {activeMetric.label} · 当前权重 {activeMetric.weight}
+            </p>
+            <p className="mt-1 text-sm leading-6 text-[#687a75]">
+              {activeMetric.description}
+            </p>
           </div>
-          <div className="mt-6 grid gap-3 sm:grid-cols-3">
-            <Metric label="完成量" value={`${user.completed}`} helper="有效完成任务" />
-            <Metric label="返修率" value={`${normalizedRate(user.revisionRate)}%`} helper="近 12 个月" />
-            <Metric label="放弃率" value={`${normalizedRate(user.abandonmentRate)}%`} helper="近 12 个月" />
-          </div>
-        </Surface>
-      </div>
+        </div>
+      </section>
 
       {showRules ? (
-        <Surface className="mt-5 p-5 sm:p-6">
-          <h2 className="font-bold text-[#1b4037]">Rating-2026.4 计算说明</h2>
-          <div className="mt-4 grid gap-4 md:grid-cols-3">
-            <div className="rounded-xl border border-[#e0e8e5] p-4">
-              <p className="text-sm font-bold text-[#35574e]">基础履约</p>
-              <p className="mt-2 text-xs leading-5 text-[#70817c]">按时交付、一次通过与质量评分构成主要正向指标。</p>
+        <Surface className="rating-rules mt-5 p-5 sm:p-6">
+          <div className="flex items-start justify-between gap-4">
+            <div>
+              <h2 className="font-bold text-[#1b4037]">Rating-2026.4 计算说明</h2>
+              <p className="mt-1 text-xs text-[#71817d]">
+                每次任务完成或违规结论生效后重新计算。
+              </p>
             </div>
-            <div className="rounded-xl border border-[#e0e8e5] p-4">
-              <p className="text-sm font-bold text-[#35574e]">稳定性修正</p>
-              <p className="mt-2 text-xs leading-5 text-[#70817c]">返修与主动放弃会降低稳定性得分；申诉改判后会自动回滚影响。</p>
-            </div>
-            <div className="rounded-xl border border-[#e0e8e5] p-4">
-              <p className="text-sm font-bold text-[#35574e]">违规扣分</p>
-              <p className="mt-2 text-xs leading-5 text-[#70817c]">仅展示“违反保密义务”等可理解原因，不公开检测阈值与内部模型。</p>
-            </div>
+            <StatusBadge status="当前规则" />
+          </div>
+          <div className="mt-4 grid gap-3 md:grid-cols-3">
+            {[
+              ["基础履约", "按时交付、一次通过与质量评分构成主要正向指标。"],
+              ["稳定性修正", "返修与主动放弃会降低稳定性得分；申诉改判后会自动回滚影响。"],
+              ["违规扣分", "仅展示可理解原因，不公开检测阈值与内部风控模型。"],
+            ].map(([title, description], index) => (
+              <div key={title} className="rating-rule-card">
+                <span>{String(index + 1).padStart(2, "0")}</span>
+                <p className="text-sm font-bold text-[#35574e]">{title}</p>
+                <p className="mt-2 text-xs leading-5 text-[#70817c]">{description}</p>
+              </div>
+            ))}
           </div>
         </Surface>
       ) : null}
 
-      <Surface className="mt-5 overflow-hidden">
+      <Surface className="rating-history mt-5 overflow-hidden">
         <div className="border-b border-[#e1e9e7] px-5 py-4">
           <h2 className="font-bold text-[#1b4037]">星级变化记录</h2>
+          <p className="mt-1 text-xs text-[#71817d]">只展示会影响等级或申请权限的关键节点。</p>
         </div>
-        <div className="overflow-x-auto">
-          <table className="w-full min-w-[680px] text-left text-sm">
-            <thead className="bg-[#f7f9f8] text-xs text-[#71817d]">
-              <tr>
-                <th className="px-5 py-3 font-semibold">生效时间</th>
-                <th className="px-5 py-3 font-semibold">变化</th>
-                <th className="px-5 py-3 font-semibold">可解释原因</th>
-                <th className="px-5 py-3 font-semibold">规则版本</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-[#e6ecea] text-[#405d56]">
-              <tr>
-                <td className="px-5 py-4">2026-07-18 10:24</td>
-                <td className="px-5 py-4 font-bold text-[#276251]">{Math.max(0, user.stars - 1)} → {user.stars} 星</td>
-                <td className="px-5 py-4">连续 5 个任务按时交付，质量评分稳定</td>
-                <td className="px-5 py-4">Rating-2026.4</td>
-              </tr>
-              <tr>
-                <td className="px-5 py-4">2026-05-02 08:16</td>
-                <td className="px-5 py-4">保持 {Math.max(1, user.stars - 1)} 星</td>
-                <td className="px-5 py-4">一次返修已完成，未触发等级变化</td>
-                <td className="px-5 py-4">Rating-2026.3</td>
-              </tr>
-            </tbody>
-          </table>
+        <div className="divide-y divide-[#e6ecea]">
+          {[
+            {
+              date: "2026-07-18 10:24",
+              change: `${Math.max(0, user.stars - 1)} → ${user.stars} 星`,
+              reason: "连续 5 个任务按时交付，质量评分稳定",
+              version: "Rating-2026.4",
+              promoted: true,
+            },
+            {
+              date: "2026-05-02 08:16",
+              change: `保持 ${Math.max(1, user.stars - 1)} 星`,
+              reason: "一次返修已完成，未触发等级变化",
+              version: "Rating-2026.3",
+              promoted: false,
+            },
+          ].map((record) => (
+            <div key={record.date} className="rating-history__item">
+              <span className={`rating-history__dot ${record.promoted ? "is-promoted" : ""}`} />
+              <div className="min-w-0 flex-1">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <p className={`font-bold ${record.promoted ? "text-[#276251]" : "text-[#405d56]"}`}>
+                    {record.change}
+                  </p>
+                  <span className="text-xs text-[#82908c]">{record.date}</span>
+                </div>
+                <p className="mt-1 text-sm text-[#687a75]">{record.reason}</p>
+                <p className="mt-2 text-[11px] font-semibold text-[#82908c]">{record.version}</p>
+              </div>
+            </div>
+          ))}
         </div>
       </Surface>
     </div>
@@ -3440,6 +3489,7 @@ function AccountEntry({
 }
 
 type PersonalCenterTab = "account" | "security" | "wallet";
+type AccountPanelTab = "overview" | "rating" | "profile";
 
 type BatchAccess = "active" | "locked" | "revoked";
 
@@ -3485,12 +3535,16 @@ function CreativeWorkspace({
   submissionItems,
   appealedTaskIds,
   onAppeal,
+  taskMessages,
+  onSendTaskMessage,
   legacy = false,
 }: {
   shared: SharedPageProps;
   submissionItems: SubmissionView[];
   appealedTaskIds: ReadonlySet<string>;
   onAppeal: (taskId: string) => void;
+  taskMessages: readonly TaskMessage[];
+  onSendTaskMessage?: (input: SendTaskMessageInput) => void;
   legacy?: boolean;
 }) {
   const { role, user, taskItems, flags, timeZone, audit, notify } = shared;
@@ -3705,6 +3759,8 @@ function CreativeWorkspace({
   const [selectionKey, setSelectionKey] = useState(
     () => `${initialProject?.id ?? ""}::${initialProject?.batches[1]?.id ?? "trial"}`,
   );
+  const [messageOpen, setMessageOpen] = useState(false);
+  const [messageDraft, setMessageDraft] = useState("");
   const [showUtc, setShowUtc] = useState(false);
   const [watermarkTime, setWatermarkTime] = useState(() => new Date());
   const [trace, setTrace] = useState(() =>
@@ -4099,6 +4155,24 @@ function CreativeWorkspace({
           hour12: false,
         }).format(watermarkTime)
   } · ${trace}`;
+  const activeTaskMessages = selectedProject
+    ? taskMessages.filter((message) => message.taskId === selectedProject.task.id)
+    : [];
+
+  function sendCreatorTaskMessage() {
+    if (!selectedProject || !messageDraft.trim() || !onSendTaskMessage) return;
+    onSendTaskMessage({
+      taskId: selectedProject.task.id,
+      sender: "creator",
+      senderName: user.name,
+      body: messageDraft,
+    });
+    audit("client.task_message.sent", {
+      taskId: selectedProject.task.id,
+      messageLength: messageDraft.trim().length,
+    });
+    setMessageDraft("");
+  }
 
   return (
     <div className="creation-workbench">
@@ -4106,6 +4180,21 @@ function CreativeWorkspace({
         eyebrow="Creation workspace"
         title="创作工作台"
         description="按项目和剧本批次完成在线阅读、ZIP 提交、版本追踪、审核与申诉。"
+        action={
+          <button
+            type="button"
+            onClick={() => setMessageOpen(true)}
+            className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-[#17634d] px-4 text-sm font-semibold text-white transition hover:bg-[#124f3d] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2b7667]"
+          >
+            <Mail className="h-4 w-4" aria-hidden />
+            联系管理后台
+            {activeTaskMessages.length > 0 && (
+              <span className="rounded-full bg-white/18 px-1.5 text-[10px]">
+                {activeTaskMessages.length}
+              </span>
+            )}
+          </button>
+        }
       />
 
       <div
@@ -4822,6 +4911,84 @@ function CreativeWorkspace({
       </div>
 
       <Dialog
+        open={messageOpen}
+        title="联系管理后台"
+        description={`${selectedProject.title} · ${selectedProject.task.id}，本对话仅归属于当前任务。`}
+        onClose={() => {
+          setMessageOpen(false);
+          setMessageDraft("");
+        }}
+        footer={
+          <>
+            <Button variant="secondary" onClick={() => setMessageOpen(false)}>
+              关闭
+            </Button>
+            <Button
+              disabled={!messageDraft.trim() || !onSendTaskMessage}
+              onClick={sendCreatorTaskMessage}
+            >
+              <Send className="h-4 w-4" aria-hidden />
+              发送消息
+            </Button>
+          </>
+        }
+      >
+        <div className="max-h-[360px] space-y-3 overflow-y-auto rounded-xl bg-[#f4f7f6] p-3">
+          {activeTaskMessages.length ? (
+            activeTaskMessages.map((message) => {
+              const mine = message.sender === "creator";
+              return (
+                <div
+                  key={message.id}
+                  className={`flex ${mine ? "justify-end" : "justify-start"}`}
+                >
+                  <div
+                    className={`max-w-[84%] rounded-2xl px-4 py-3 ${
+                      mine
+                        ? "rounded-br-md bg-[#17634d] text-white"
+                        : "rounded-bl-md border border-[#d7e2de] bg-white text-[#315047]"
+                    }`}
+                  >
+                    <p
+                      className={`text-[11px] font-semibold ${
+                        mine ? "text-white/70" : "text-[#74847f]"
+                      }`}
+                    >
+                      {message.senderName}
+                    </p>
+                    <p className="mt-1 text-sm leading-6">{message.body}</p>
+                    <p
+                      className={`mt-1 text-[10px] ${
+                        mine ? "text-white/55" : "text-[#8d9995]"
+                      }`}
+                    >
+                      {formatDate(message.sentAt, timeZone)}
+                    </p>
+                  </div>
+                </div>
+              );
+            })
+          ) : (
+            <div className="flex min-h-32 flex-col items-center justify-center text-center">
+              <Mail className="h-6 w-6 text-[#81918c]" aria-hidden />
+              <p className="mt-2 text-sm font-semibold text-[#4f645e]">暂无任务消息</p>
+              <p className="mt-1 text-xs text-[#7b8a85]">你可以直接向管理后台询问任务要求。</p>
+            </div>
+          )}
+        </div>
+        <label className="mt-4 block">
+          <span className="text-sm font-semibold text-[#36574f]">消息内容</span>
+          <textarea
+            value={messageDraft}
+            onChange={(event) => setMessageDraft(event.target.value)}
+            rows={3}
+            placeholder="请输入与当前任务有关的问题或说明"
+            className="mt-2 w-full resize-none rounded-xl border border-[#cbd8d4] p-3 text-sm leading-6 outline-none focus:border-[#2b7667] focus:ring-2 focus:ring-[#2b7667]/15"
+          />
+        </label>
+      </Dialog>
+
+      <Dialog
         open={appealOpen}
         title={`申诉 ${selectedBatch.label} 审核结论`}
         description="每个剧本批次仅可申诉一次。提交后，本批次结算立即冻结等待独立复核。"
@@ -4864,32 +5031,119 @@ function CreativeWorkspace({
 function PersonalCenter({
   shared,
   withdrawalItems,
+  tab,
+  onTabChange,
 }: {
   shared: SharedPageProps;
   withdrawalItems: WithdrawalView[];
+  tab: PersonalCenterTab;
+  onTabChange: (tab: PersonalCenterTab) => void;
 }) {
-  const [tab, setTab] = useState<PersonalCenterTab>("account");
+  const { user } = shared;
 
   return (
-    <div>
+    <div className="personal-center">
       <PageHeader
         eyebrow="Personal center"
         title="个人中心"
-        description="在同一页面管理演示账户、登录安全、协议记录、钱包余额与模拟提现。"
+        description="管理个人资料、账号安全与钱包资产，快速查看当前账户的关键状态。"
         action={shared.role === "super_admin" ? <StatusBadge status="演示账号 · 全权限" /> : null}
       />
-      <WorkspaceTabs
-        label="personal-center"
-        value={tab}
-        items={PERSONAL_CENTER_TABS}
-        onChange={setTab}
-      />
+
+      <Surface className="personal-profile-card mb-5 overflow-hidden">
+        <div className="personal-profile-card__main">
+          <span className="personal-profile-card__avatar" aria-hidden>
+            {user.name.slice(0, 1)}
+          </span>
+          <div className="min-w-0 flex-1">
+            <div className="flex flex-wrap items-center gap-2">
+              <h2 className="truncate text-xl font-bold text-[#1b4037]">{user.name}</h2>
+              <StatusBadge status={user.accountStatus} />
+            </div>
+            <p className="mt-1 text-xs text-[#71817d]">创作者 ID · {user.id}</p>
+            <div className="mt-3 flex flex-wrap items-center gap-3 text-xs text-[#60756f]">
+              <span className="inline-flex items-center gap-1.5">
+                <BadgeCheck className="h-4 w-4 text-[#2b7667]" aria-hidden />
+                {user.kycStatus}
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <Star className="h-4 w-4 fill-[#f3b63e] text-[#f3b63e]" aria-hidden />
+                {user.stars || "未评级"} 星创作者
+              </span>
+            </div>
+          </div>
+        </div>
+        <div className="personal-profile-card__stats">
+          <div><strong>{user.completed}</strong><span>完成任务</span></div>
+          <div><strong>{normalizedRate(user.onTimeRate)}%</strong><span>按时率</span></div>
+          <div><strong>{normalizedRate(user.qualityScore)}</strong><span>质量分</span></div>
+        </div>
+      </Surface>
+
+      <nav
+        className="personal-center-nav"
+        role="tablist"
+        aria-label="个人中心功能"
+      >
+        {PERSONAL_CENTER_TABS.map(({ id, label, helper, icon: Icon }) => (
+          <button
+            key={id}
+            id={`personal-center-${id}-tab`}
+            type="button"
+            role="tab"
+            aria-selected={tab === id}
+            aria-controls={`personal-center-${id}-panel`}
+            tabIndex={tab === id ? 0 : -1}
+            onClick={() => onTabChange(id)}
+            onKeyDown={(event) => {
+              const currentIndex = PERSONAL_CENTER_TABS.findIndex(
+                (item) => item.id === id,
+              );
+              let nextIndex = currentIndex;
+              if (event.key === "ArrowRight") {
+                nextIndex = (currentIndex + 1) % PERSONAL_CENTER_TABS.length;
+              } else if (event.key === "ArrowLeft") {
+                nextIndex =
+                  (currentIndex - 1 + PERSONAL_CENTER_TABS.length) %
+                  PERSONAL_CENTER_TABS.length;
+              } else if (event.key === "Home") {
+                nextIndex = 0;
+              } else if (event.key === "End") {
+                nextIndex = PERSONAL_CENTER_TABS.length - 1;
+              } else {
+                return;
+              }
+              event.preventDefault();
+              const nextId = PERSONAL_CENTER_TABS[nextIndex].id;
+              onTabChange(nextId);
+              window.requestAnimationFrame(() => {
+                document
+                  .getElementById(`personal-center-${nextId}-tab`)
+                  ?.focus();
+              });
+            }}
+            className={`personal-center-nav__item ${
+              tab === id ? "is-active" : ""
+            }`}
+          >
+            <span className="personal-center-nav__icon">
+              <Icon className="h-5 w-5" aria-hidden />
+            </span>
+            <span className="min-w-0 flex-1 text-left">
+              <span className="block text-sm font-bold">{label}</span>
+              <span className="mt-1 block text-xs">{helper}</span>
+            </span>
+            <ChevronRight className="h-4 w-4 shrink-0" aria-hidden />
+          </button>
+        ))}
+      </nav>
 
       <div
         id="personal-center-account-panel"
         role="tabpanel"
         aria-labelledby="personal-center-account-tab"
         hidden={tab !== "account"}
+        className="personal-center-panel"
       >
         <AccountEntry {...shared} embedded />
       </div>
@@ -4898,6 +5152,7 @@ function PersonalCenter({
         role="tabpanel"
         aria-labelledby="personal-center-security-tab"
         hidden={tab !== "security"}
+        className="personal-center-panel"
       >
         <SecurityPage {...shared} embedded />
       </div>
@@ -4906,10 +5161,163 @@ function PersonalCenter({
         role="tabpanel"
         aria-labelledby="personal-center-wallet-tab"
         hidden={tab !== "wallet"}
+        className="personal-center-panel"
       >
         <WalletPage {...shared} withdrawalItems={withdrawalItems} embedded />
       </div>
     </div>
+  );
+}
+
+function AccountRatingPanel({ user }: { user: CreatorView }) {
+  const metrics = [
+    { label: "按时交付", value: normalizedRate(user.onTimeRate) },
+    { label: "一次通过", value: normalizedRate(user.firstPassRate) },
+    { label: "质量评分", value: normalizedRate(user.qualityScore) },
+    {
+      label: "返修控制",
+      value: Math.max(0, 100 - normalizedRate(user.revisionRate)),
+    },
+  ];
+
+  return (
+    <section className="account-panel-section" aria-labelledby="account-rating-title">
+      <div className="account-panel-rating-hero">
+        <div>
+          <p className="account-panel-eyebrow">Creator level</p>
+          <h2 id="account-rating-title">{user.stars || "—"} 星创作者</h2>
+          <div className="mt-2 flex gap-1" aria-label={`当前 ${user.stars} 星`}>
+            {Array.from({ length: 5 }).map((_, index) => (
+              <Star
+                key={index}
+                className={`h-4 w-4 ${
+                  index < user.stars
+                    ? "fill-[#f4bf53] text-[#f4bf53]"
+                    : "fill-[#343943] text-[#59606c]"
+                }`}
+                aria-hidden
+              />
+            ))}
+          </div>
+        </div>
+        <div className="account-panel-rating-score">
+          <strong>{normalizedRate(user.qualityScore)}</strong>
+          <span>综合质量分</span>
+        </div>
+      </div>
+
+      <div className="account-panel-metrics">
+        {metrics.map((metric) => (
+          <div key={metric.label}>
+            <span className="flex items-center justify-between gap-3">
+              <span>{metric.label}</span>
+              <strong>{metric.value}%</strong>
+            </span>
+            <span className="mt-2 block h-1.5 overflow-hidden rounded-full bg-[#2b3039]">
+              <span
+                className="block h-full rounded-full bg-[#5f7cff]"
+                style={{ width: `${Math.max(4, metric.value)}%` }}
+              />
+            </span>
+          </div>
+        ))}
+      </div>
+
+      <div className="account-panel-subcard">
+        <div className="flex items-center justify-between gap-3">
+          <div>
+            <p className="font-bold text-white">最近星级变化</p>
+            <p className="mt-1 text-xs text-[#929aa8]">
+              连续 5 个任务按时交付，质量评分稳定
+            </p>
+          </div>
+          <span className="account-panel-positive">
+            {Math.max(0, user.stars - 1)} → {user.stars} 星
+          </span>
+        </div>
+      </div>
+
+      <div className="account-panel-rule-note">
+        <FileText className="h-4 w-4 shrink-0" aria-hidden />
+        <p>
+          当前采用 Rating-2026.4。按时率、一次通过率与质量评分构成主要正向指标，
+          返修和主动放弃会影响稳定性得分。
+        </p>
+      </div>
+    </section>
+  );
+}
+
+function AccountProfilePanel({
+  user,
+  role,
+}: {
+  user: CreatorView;
+  role: ClientPortalRole;
+}) {
+  const balance = balances.find((item) => item.creatorId === user.id);
+  const wallet = wallets.find((item) => item.creatorId === user.id);
+
+  return (
+    <section className="account-panel-section" aria-labelledby="account-profile-title">
+      <div className="account-panel-section__heading">
+        <div>
+          <p className="account-panel-eyebrow">Personal center</p>
+          <h2 id="account-profile-title">个人资料与账户</h2>
+        </div>
+        <StatusBadge status={user.accountStatus} />
+      </div>
+
+      <dl className="account-panel-info-list">
+        <div><dt>创作者 ID</dt><dd>{user.id}</dd></div>
+        <div><dt>演示角色</dt><dd>{roleLabel(role)}</dd></div>
+        <div><dt>身份验证</dt><dd>{user.kycStatus}</dd></div>
+        <div><dt>完成任务</dt><dd>{user.completed} 个</dd></div>
+      </dl>
+
+      <div className="account-panel-subcard">
+        <div className="flex items-start gap-3">
+          <span className="account-panel-subcard__icon">
+            <ShieldCheck className="h-5 w-5" aria-hidden />
+          </span>
+          <div>
+            <p className="font-bold text-white">账户安全</p>
+            <p className="mt-1 text-xs leading-5 text-[#929aa8]">
+              当前设备 Chrome · Windows，最近访问记录正常。
+            </p>
+          </div>
+        </div>
+        <div className="mt-3 grid grid-cols-2 gap-2 text-xs">
+          <span className="account-panel-pill">保密协议已签署</span>
+          <span className="account-panel-pill">权利协议已签署</span>
+        </div>
+      </div>
+
+      <div className="account-panel-wallet">
+        <div className="flex items-center justify-between gap-3">
+          <div>
+            <p className="account-panel-eyebrow">Wallet & balance</p>
+            <h3>钱包与资产</h3>
+          </div>
+          <span className="account-panel-wallet__network">
+            {wallet?.network ?? "未绑定"}
+          </span>
+        </div>
+        <div className="account-panel-wallet__stats">
+          <div>
+            <strong>{formatMoney(balance?.available ?? 0)}</strong>
+            <span>可提现</span>
+          </div>
+          <div>
+            <strong>{formatMoney(balance?.pending ?? 0)}</strong>
+            <span>待生效</span>
+          </div>
+        </div>
+        <p className="mt-3 font-mono text-[11px] text-[#929aa8]">
+          {wallet?.maskedAddress ?? "暂未绑定收款钱包"}
+        </p>
+      </div>
+    </section>
   );
 }
 
@@ -4946,6 +5354,8 @@ export function ClientPortal({
   role,
   mockFlags = {},
   onAudit,
+  taskMessages = [],
+  onSendTaskMessage,
 }: ClientPortalProps) {
   const creatorItems = useMemo(() => normalizeCreators(creators), []);
   const [taskItems, setTaskItems] = useState(() => normalizeTasks(tasks));
@@ -4959,6 +5369,12 @@ export function ClientPortal({
   const withdrawalItems = useMemo(() => normalizeWithdrawals(withdrawals, wallets), []);
   const [view, setView] = useState<ClientView>("market");
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
+  const [accountMenuOpen, setAccountMenuOpen] = useState(false);
+  const [accountPanelTab, setAccountPanelTab] =
+    useState<AccountPanelTab>("overview");
+  const [personalCenterTab, setPersonalCenterTab] =
+    useState<PersonalCenterTab>("account");
+  const accountMenuRef = useRef<HTMLDivElement>(null);
   const [appealedTaskIds, setAppealedTaskIds] = useState<Set<string>>(
     () =>
       new Set(
@@ -4980,6 +5396,27 @@ export function ClientPortal({
     const timer = window.setTimeout(() => setToast(null), 4200);
     return () => window.clearTimeout(timer);
   }, [toast]);
+
+  useEffect(() => {
+    if (!accountMenuOpen) return;
+    const closeOnPointerDown = (event: PointerEvent) => {
+      if (
+        accountMenuRef.current &&
+        !accountMenuRef.current.contains(event.target as Node)
+      ) {
+        setAccountMenuOpen(false);
+      }
+    };
+    const closeOnEscape = (event: globalThis.KeyboardEvent) => {
+      if (event.key === "Escape") setAccountMenuOpen(false);
+    };
+    document.addEventListener("pointerdown", closeOnPointerDown);
+    document.addEventListener("keydown", closeOnEscape);
+    return () => {
+      document.removeEventListener("pointerdown", closeOnPointerDown);
+      document.removeEventListener("keydown", closeOnEscape);
+    };
+  }, [accountMenuOpen]);
 
   const fullAccessDemoUser =
     creatorItems.find((creator) => creator.id === "creator-demo-all") ?? {
@@ -5105,6 +5542,8 @@ export function ClientPortal({
           shared={shared}
           submissionItems={submissionItems}
           appealedTaskIds={appealedTaskIds}
+          taskMessages={taskMessages}
+          onSendTaskMessage={onSendTaskMessage}
           onAppeal={(taskId) =>
             setAppealedTaskIds((current) => {
               const next = new Set(current);
@@ -5119,7 +5558,14 @@ export function ClientPortal({
       content = <RatingPage {...shared} />;
       break;
     case "account":
-      content = <PersonalCenter shared={shared} withdrawalItems={withdrawalItems} />;
+      content = (
+        <PersonalCenter
+          shared={shared}
+          withdrawalItems={withdrawalItems}
+          tab={personalCenterTab}
+          onTabChange={setPersonalCenterTab}
+        />
+      );
       break;
     default:
       content = (
@@ -5159,7 +5605,7 @@ export function ClientPortal({
 
   return (
     <div className="client-portal-c min-h-screen bg-[#f4f7f6] text-[#17352e]">
-      <div className="mx-auto flex min-h-screen max-w-[1800px]">
+      <div className="client-layout mx-auto flex min-h-screen max-w-[1800px]">
         <aside className="client-sidebar hidden w-[258px] shrink-0 border-r border-[#dbe4e1] bg-[#fbfcfc] lg:flex lg:flex-col">
           <div className="border-b border-[#e1e8e6] px-5 py-6">
             <div className="flex items-center gap-3">
@@ -5174,7 +5620,7 @@ export function ClientPortal({
           </div>
 
           <nav aria-label="客户端导航" className="flex-1 space-y-1 overflow-y-auto p-3">
-            {NAV_ITEMS.map(({ id, label, helper, icon: Icon }) => (
+            {PRIMARY_NAV_ITEMS.map(({ id, label, helper, icon: Icon }) => (
               <button
                 key={id}
                 type="button"
@@ -5219,46 +5665,264 @@ export function ClientPortal({
 
         <div className="min-w-0 flex-1">
           <header className="client-topbar sticky top-0 z-30 flex min-h-16 items-center justify-between border-b border-[#dce5e2] bg-[#f8faf9]/95 px-4 backdrop-blur sm:px-6 lg:px-8">
-            <div className="flex items-center gap-3">
+            <div className="flex min-w-0 items-center gap-3">
               <button
                 type="button"
                 aria-label="打开导航"
                 aria-expanded={mobileNavOpen}
                 onClick={() => setMobileNavOpen((value) => !value)}
-                className="rounded-lg p-2 text-[#47645d] hover:bg-[#eaf0ee] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2b7667] lg:hidden"
+                className="client-mobile-menu-button rounded-lg p-2 text-[#47645d] hover:bg-[#eaf0ee] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2b7667] lg:hidden"
               >
                 <Menu className="h-5 w-5" aria-hidden />
               </button>
-              <div className="lg:hidden">
+              <div className="client-mobile-current lg:hidden">
                 <p className="text-sm font-bold text-[#244a40]">{activeNav.label}</p>
                 <p className="text-[10px] text-[#7b8985]">{activeNav.helper}</p>
               </div>
-              <div className="hidden items-center gap-2 text-xs text-[#71817d] lg:flex">
-                <span>客户端</span>
-                <ChevronRight className="h-3.5 w-3.5" aria-hidden />
-                <span className="font-semibold text-[#36574f]">{activeNav.label}</span>
-              </div>
+              <nav
+                className="client-desktop-nav hidden lg:flex"
+                aria-label="客户端主导航"
+              >
+                <span className="client-desktop-nav__brand" aria-hidden>
+                  <Globe2 className="h-4 w-4" />
+                </span>
+                {PRIMARY_NAV_ITEMS.map(({ id, label }) => (
+                  <button
+                    key={id}
+                    type="button"
+                    aria-current={view === id ? "page" : undefined}
+                    onClick={() => {
+                      setView(id);
+                      setAccountMenuOpen(false);
+                    }}
+                    className={view === id ? "is-active" : ""}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </nav>
             </div>
             <div className="flex items-center gap-2">
-              <span className="hidden rounded-lg border border-[#d6e1dd] bg-white px-3 py-2 text-[11px] font-semibold text-[#60756f] sm:inline-flex">
+              <span className="client-topbar__timezone hidden rounded-lg border border-[#d6e1dd] bg-white px-3 py-2 text-[11px] font-semibold text-[#60756f] xl:inline-flex">
                 {timeZone}
               </span>
               <button
                 type="button"
                 aria-label="通知"
-                className="relative rounded-lg p-2.5 text-[#536e67] transition hover:bg-[#eaf0ee] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2b7667]"
+                className="client-notify-button relative rounded-lg p-2.5 text-[#536e67] transition hover:bg-[#eaf0ee] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2b7667]"
               >
                 <Bell className="h-5 w-5" aria-hidden />
                 <span className="absolute right-2 top-2 h-2 w-2 rounded-full border-2 border-[#f8faf9] bg-[#b74b3e]" />
               </button>
-              <button
-                type="button"
-                onClick={() => setView("account")}
-                className="flex h-9 w-9 items-center justify-center rounded-full bg-[#dcebe6] text-xs font-bold text-[#245a4c] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2b7667] focus-visible:ring-offset-2"
-                aria-label="打开个人中心"
-              >
-                {currentUser.name.slice(0, 1)}
-              </button>
+              <div className="relative" ref={accountMenuRef}>
+                <button
+                  type="button"
+                  onClick={() => setAccountMenuOpen((open) => !open)}
+                  className={`client-account-trigger ${
+                    accountMenuOpen ? "is-open" : ""
+                  }`}
+                  aria-label="打开个人中心菜单"
+                  aria-haspopup="menu"
+                  aria-expanded={accountMenuOpen}
+                >
+                  {currentUser.name.slice(0, 1)}
+                </button>
+
+                {accountMenuOpen ? (
+                  <div
+                    className="client-account-popover"
+                    role="dialog"
+                    aria-label="个人中心"
+                  >
+                    <button
+                      type="button"
+                      className="client-account-popover__profile"
+                      onClick={() => setAccountPanelTab("profile")}
+                    >
+                      <span className="client-account-popover__avatar">
+                        {currentUser.name.slice(0, 1)}
+                      </span>
+                      <span className="min-w-0 flex-1 text-left">
+                        <strong className="block truncate">{currentUser.name}</strong>
+                        <small className="mt-1 block truncate">
+                          {currentUser.id} · {roleLabel(role)}
+                        </small>
+                      </span>
+                      <ChevronRight className="h-4 w-4 shrink-0" aria-hidden />
+                    </button>
+
+                    <div
+                      className="client-account-tabs"
+                      role="tablist"
+                      aria-label="个人中心信息"
+                    >
+                      {[
+                        { id: "overview", label: "概览" },
+                        { id: "rating", label: "星级履约" },
+                        { id: "profile", label: "个人资料" },
+                      ].map((item) => (
+                        <button
+                          key={item.id}
+                          type="button"
+                          role="tab"
+                          aria-selected={accountPanelTab === item.id}
+                          onClick={() =>
+                            setAccountPanelTab(item.id as AccountPanelTab)
+                          }
+                          className={
+                            accountPanelTab === item.id ? "is-active" : ""
+                          }
+                        >
+                          {item.label}
+                        </button>
+                      ))}
+                    </div>
+
+                    <div className="client-account-popover__content">
+                      {accountPanelTab === "overview" ? (
+                        <>
+                          <button
+                            type="button"
+                            className="client-account-growth"
+                            onClick={() => setAccountPanelTab("rating")}
+                          >
+                            <span className="flex items-center justify-between">
+                              <span className="font-bold">成长中心</span>
+                              <span className="client-account-growth__chip">
+                                查看履约
+                              </span>
+                            </span>
+                            <span className="mt-3 flex items-end justify-between">
+                              <strong>LV.{currentUser.stars || 1}</strong>
+                              <small>
+                                完成任务 <b>{currentUser.completed}</b>
+                              </small>
+                            </span>
+                            <span className="mt-3 block h-1.5 overflow-hidden rounded-full bg-white/55">
+                              <span
+                                className="block h-full rounded-full bg-[#355cff]"
+                                style={{
+                                  width: `${Math.min(
+                                    100,
+                                    46 + (currentUser.completed % 48),
+                                  )}%`,
+                                }}
+                              />
+                            </span>
+                          </button>
+
+                          <div className="client-account-feature-grid">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setView("workbench");
+                                setAccountMenuOpen(false);
+                              }}
+                            >
+                              <span className="is-cyan">
+                                <ClipboardCheck className="h-5 w-5" aria-hidden />
+                              </span>
+                              <strong>创作中心</strong>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setAccountPanelTab("rating")}
+                            >
+                              <span className="is-violet">
+                                <Star className="h-5 w-5" aria-hidden />
+                              </span>
+                              <strong>星级履约</strong>
+                            </button>
+                          </div>
+
+                          <div className="client-account-stats">
+                            <div><strong>{currentUser.stars || 0}</strong><span>星级</span></div>
+                            <div><strong>{currentUser.completed}</strong><span>任务</span></div>
+                            <div><strong>{normalizedRate(currentUser.qualityScore)}</strong><span>质量分</span></div>
+                          </div>
+
+                          <div className="client-account-quick-grid">
+                            {[
+                              {
+                                label: "星级履约",
+                                icon: Star,
+                                action: () => setAccountPanelTab("rating"),
+                                closes: false,
+                              },
+                              {
+                                label: "个人资料",
+                                icon: UserRound,
+                                action: () => setAccountPanelTab("profile"),
+                                closes: false,
+                              },
+                              {
+                                label: "账户安全",
+                                icon: ShieldCheck,
+                                action: () => setAccountPanelTab("profile"),
+                                closes: false,
+                              },
+                              {
+                                label: "我的任务",
+                                icon: ClipboardCheck,
+                                action: () => setView("workbench"),
+                                closes: true,
+                              },
+                              {
+                                label: "钱包资产",
+                                icon: Wallet,
+                                action: () => setAccountPanelTab("profile"),
+                                closes: false,
+                              },
+                              {
+                                label: "邀请申请",
+                                icon: Mail,
+                                action: () => setView("invitations"),
+                                closes: true,
+                              },
+                            ].map(({ label, icon: Icon, action, closes }) => (
+                              <button
+                                key={label}
+                                type="button"
+                                onClick={() => {
+                                  action();
+                                  if (closes) setAccountMenuOpen(false);
+                                }}
+                              >
+                                <Icon className="h-5 w-5" aria-hidden />
+                                <span>{label}</span>
+                              </button>
+                            ))}
+                          </div>
+                        </>
+                      ) : accountPanelTab === "rating" ? (
+                        <AccountRatingPanel user={currentUser} />
+                      ) : (
+                        <AccountProfilePanel user={currentUser} role={role} />
+                      )}
+                    </div>
+
+                    <div className="client-account-popover__footer">
+                      <button
+                        type="button"
+                        onClick={() => setAccountPanelTab("profile")}
+                      >
+                        <Shield className="h-4 w-4" aria-hidden />
+                        账户设置
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setAccountMenuOpen(false);
+                          notify("演示环境不会退出真实账号。", "warning");
+                        }}
+                      >
+                        <ArrowLeft className="h-4 w-4" aria-hidden />
+                        退出登录
+                      </button>
+                    </div>
+                  </div>
+                ) : null}
+              </div>
             </div>
 
             {mobileNavOpen ? (
@@ -5271,7 +5935,7 @@ export function ClientPortal({
                   <span className="text-[10px] font-semibold text-[#71817d]">{roleLabel(role)} · Demo</span>
                 </div>
                 <div className="grid gap-1 sm:grid-cols-2">
-                  {NAV_ITEMS.map(({ id, label, helper, icon: Icon }) => (
+                  {PRIMARY_NAV_ITEMS.map(({ id, label, helper, icon: Icon }) => (
                     <button
                       key={id}
                       type="button"

@@ -1,0 +1,4360 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta
+      name="description"
+      content="远图剧本任务发布、试稿筛选、线上签约、阶段制作与链上结算交互原型"
+    />
+    <title>任务管理｜远图 Yuantu</title>
+    <style>
+      :root {
+        color-scheme: light;
+        --blue: #176df4;
+        --blue-dark: #0d59d5;
+        --blue-soft: #edf4ff;
+        --green-950: #102a22;
+        --green-900: #143b30;
+        --green-800: #174f43;
+        --green-700: #1f6957;
+        --green-600: #2c7b67;
+        --green-100: #dcece7;
+        --green-50: #eef6f3;
+        --ink: #18241f;
+        --ink-soft: #42514b;
+        --muted: #76847e;
+        --muted-light: #99a49f;
+        --canvas: #f3f5f4;
+        --surface: #ffffff;
+        --surface-soft: #f8faf9;
+        --line: #dfe5e2;
+        --line-strong: #d2dad6;
+        --success: #176c51;
+        --success-bg: #eaf6f1;
+        --warning: #8a640d;
+        --warning-bg: #fff8df;
+        --danger: #a44238;
+        --danger-bg: #fff0ee;
+        --info: #2c6686;
+        --info-bg: #edf5f9;
+        --violet: #63558f;
+        --violet-bg: #f2eff8;
+        --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.035);
+        --shadow-md: 0 12px 34px rgba(22, 47, 38, 0.08);
+        --shadow-lg: 0 28px 90px rgba(12, 31, 24, 0.22);
+        --radius-sm: 9px;
+        --radius: 12px;
+        --radius-lg: 16px;
+        --ease: cubic-bezier(0.2, 0, 0, 1);
+        --font:
+          Inter, ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI",
+          "PingFang SC", "Microsoft YaHei", sans-serif;
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      html {
+        min-width: 320px;
+        background: var(--canvas);
+        color: var(--ink);
+        scroll-behavior: smooth;
+      }
+
+      body {
+        min-height: 100vh;
+        margin: 0;
+        background: var(--canvas);
+        color: var(--ink);
+        font-family: var(--font);
+        font-size: 14px;
+        line-height: 1.5;
+        text-rendering: optimizeLegibility;
+      }
+
+      button,
+      input,
+      select,
+      textarea {
+        color: inherit;
+        font: inherit;
+      }
+
+      button {
+        cursor: pointer;
+      }
+
+      button:disabled {
+        cursor: not-allowed;
+        opacity: 0.48;
+      }
+
+      button,
+      input,
+      select,
+      textarea,
+      [tabindex] {
+        outline: none;
+      }
+
+      button:focus-visible,
+      input:focus-visible,
+      select:focus-visible,
+      textarea:focus-visible,
+      [tabindex]:focus-visible {
+        outline: 2px solid var(--green-700);
+        outline-offset: 2px;
+      }
+
+      h1,
+      h2,
+      h3,
+      h4,
+      p {
+        margin: 0;
+      }
+
+      .skip-link {
+        position: fixed;
+        top: 8px;
+        left: 8px;
+        z-index: 200;
+        padding: 10px 14px;
+        border-radius: 9px;
+        background: var(--green-950);
+        color: white;
+        text-decoration: none;
+        transform: translateY(-150%);
+        transition: transform 160ms var(--ease);
+      }
+
+      .skip-link:focus {
+        transform: translateY(0);
+      }
+
+      .global-header {
+        position: sticky;
+        top: 0;
+        z-index: 80;
+        display: grid;
+        grid-template-columns: minmax(190px, 1fr) auto minmax(360px, 1fr);
+        align-items: center;
+        min-height: 66px;
+        padding: 0 24px;
+        border-bottom: 1px solid #e2e7e5;
+        background: rgba(255, 255, 255, 0.95);
+        backdrop-filter: blur(18px);
+      }
+
+      .brand {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        width: max-content;
+      }
+
+      .brand-mark {
+        display: grid;
+        width: 34px;
+        height: 34px;
+        place-items: center;
+        border-radius: 10px;
+        background: linear-gradient(145deg, #2a83ff, #1163e9);
+        box-shadow: 0 7px 18px rgba(23, 109, 244, 0.24);
+        color: white;
+        font-size: 15px;
+        font-weight: 900;
+      }
+
+      .brand-name {
+        color: #14211c;
+        font-size: 18px;
+        font-weight: 900;
+        letter-spacing: -0.03em;
+      }
+
+      .brand-name small {
+        margin-left: 5px;
+        color: #87938d;
+        font-size: 9px;
+        letter-spacing: 0.1em;
+      }
+
+      .surface-switch {
+        display: inline-flex;
+        align-items: center;
+        padding: 4px;
+        border: 1px solid #e1e7e4;
+        border-radius: 13px;
+        background: #f5f7f6;
+        box-shadow: inset 0 1px 2px rgba(15, 23, 42, 0.03);
+      }
+
+      .surface-switch button {
+        min-height: 44px;
+        padding: 0 20px;
+        border: 0;
+        border-radius: 9px;
+        background: transparent;
+        color: #68766f;
+        font-size: 12px;
+        font-weight: 800;
+        transition:
+          color 160ms var(--ease),
+          background 160ms var(--ease),
+          box-shadow 160ms var(--ease),
+          transform 160ms var(--ease);
+      }
+
+      .surface-switch button:hover {
+        color: var(--blue);
+      }
+
+      .surface-switch button:active {
+        transform: scale(0.97);
+      }
+
+      .surface-switch button.is-active {
+        background: white;
+        color: var(--blue);
+        box-shadow: 0 3px 12px rgba(25, 62, 47, 0.08);
+      }
+
+      .global-actions {
+        display: flex;
+        min-width: 0;
+        align-items: center;
+        justify-content: flex-end;
+        gap: 12px;
+      }
+
+      .mock-label,
+      .timezone {
+        display: inline-flex;
+        min-height: 38px;
+        align-items: center;
+        gap: 7px;
+        color: #5f6f68;
+        font-size: 11px;
+        font-weight: 700;
+        white-space: nowrap;
+      }
+
+      .mock-label {
+        padding: 0 12px;
+        border-radius: 10px;
+        background: var(--blue-soft);
+        color: #41617f;
+      }
+
+      .locale {
+        min-height: 42px;
+        padding: 0 34px 0 13px;
+        border: 1px solid #e0e6e3;
+        border-radius: 10px;
+        background: white;
+        color: #4c5a54;
+        font-size: 11px;
+      }
+
+      .icon-button {
+        display: inline-grid;
+        width: 44px;
+        height: 44px;
+        place-items: center;
+        border: 1px solid transparent;
+        border-radius: 10px;
+        background: transparent;
+        color: #50615a;
+        transition:
+          background 160ms var(--ease),
+          transform 160ms var(--ease);
+      }
+
+      .icon-button:hover {
+        background: #f0f4f2;
+      }
+
+      .icon-button:active {
+        transform: scale(0.96);
+      }
+
+      .role-trigger {
+        display: flex;
+        min-width: 154px;
+        min-height: 50px;
+        align-items: center;
+        gap: 10px;
+        padding: 6px 11px;
+        border: 1px solid #e0e6e3;
+        border-radius: 13px;
+        background: white;
+        text-align: left;
+      }
+
+      .role-avatar {
+        display: grid;
+        width: 32px;
+        height: 32px;
+        flex: 0 0 auto;
+        place-items: center;
+        border-radius: 9px;
+        background: var(--blue-soft);
+        color: var(--blue);
+        font-size: 12px;
+        font-weight: 900;
+      }
+
+      .role-trigger small,
+      .role-trigger strong {
+        display: block;
+      }
+
+      .role-trigger small {
+        color: #8a9690;
+        font-size: 9px;
+      }
+
+      .role-trigger strong {
+        max-width: 90px;
+        overflow: hidden;
+        font-size: 11px;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+
+      .disclaimer {
+        display: flex;
+        min-height: 38px;
+        align-items: center;
+        gap: 12px;
+        padding: 6px 24px;
+        border-bottom: 1px solid #dbe4ee;
+        background: #f1f6ff;
+        color: #476476;
+        font-size: 10px;
+      }
+
+      .disclaimer .audit-count {
+        margin-left: auto;
+        padding: 4px 10px;
+        border: 1px solid #d7e2ee;
+        border-radius: 999px;
+        background: white;
+        white-space: nowrap;
+      }
+
+      .demo-account {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        padding: 4px 9px;
+        border: 1px solid #d0e2da;
+        border-radius: 999px;
+        background: white;
+        color: var(--green-700);
+        font-weight: 800;
+      }
+
+      .page-enter {
+        animation: page-enter 360ms var(--ease) both;
+      }
+
+      @keyframes page-enter {
+        from {
+          opacity: 0;
+          transform: translateY(6px);
+        }
+        to {
+          opacity: 1;
+          transform: translateY(0);
+        }
+      }
+
+      .client-shell {
+        min-height: calc(100vh - 104px);
+        background:
+          radial-gradient(circle at 92% 0%, rgba(75, 140, 113, 0.06), transparent 32rem),
+          var(--canvas);
+      }
+
+      .client-toolbar {
+        position: sticky;
+        top: 104px;
+        z-index: 50;
+        display: flex;
+        min-height: 72px;
+        align-items: center;
+        justify-content: space-between;
+        gap: 20px;
+        padding: 0 32px;
+        border-bottom: 1px solid #dce3e0;
+        background: rgba(248, 250, 249, 0.94);
+        backdrop-filter: blur(15px);
+      }
+
+      .client-nav {
+        display: inline-flex;
+        align-items: center;
+        gap: 2px;
+        padding: 5px;
+        border-radius: 999px;
+        background: var(--green-950);
+        box-shadow: 0 7px 22px rgba(16, 42, 34, 0.2);
+      }
+
+      .client-nav .nav-orb {
+        display: grid;
+        width: 38px;
+        height: 38px;
+        place-items: center;
+        border-radius: 50%;
+        background: var(--green-600);
+        color: white;
+        font-size: 14px;
+        font-weight: 900;
+      }
+
+      .client-nav button {
+        position: relative;
+        min-height: 44px;
+        padding: 0 18px;
+        border: 0;
+        border-radius: 999px;
+        background: transparent;
+        color: rgba(255, 255, 255, 0.63);
+        font-size: 11px;
+        font-weight: 800;
+        transition:
+          color 160ms var(--ease),
+          background 160ms var(--ease),
+          transform 160ms var(--ease);
+      }
+
+      .client-nav button:hover {
+        background: rgba(255, 255, 255, 0.06);
+        color: white;
+      }
+
+      .client-nav button:active {
+        transform: scale(0.97);
+      }
+
+      .client-nav button.is-active {
+        color: white;
+      }
+
+      .client-nav button.is-active::after {
+        position: absolute;
+        right: 18px;
+        bottom: 2px;
+        left: 18px;
+        height: 2px;
+        border-radius: 999px;
+        background: #72b89e;
+        content: "";
+      }
+
+      .client-tools {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+      }
+
+      .timezone-chip {
+        display: inline-flex;
+        min-height: 38px;
+        align-items: center;
+        padding: 0 13px;
+        border: 1px solid #dce3e0;
+        border-radius: 10px;
+        background: white;
+        color: #66756f;
+        font-size: 10px;
+        font-weight: 700;
+      }
+
+      .client-account {
+        position: relative;
+      }
+
+      .client-account-button {
+        display: grid;
+        width: 44px;
+        height: 44px;
+        place-items: center;
+        border: 0;
+        border-radius: 50%;
+        background: var(--green-700);
+        box-shadow: 0 6px 17px rgba(30, 105, 87, 0.22);
+        color: white;
+        font-weight: 900;
+      }
+
+      .account-menu {
+        position: absolute;
+        top: calc(100% + 10px);
+        right: 0;
+        z-index: 70;
+        width: 250px;
+        padding: 8px;
+        border: 1px solid var(--line);
+        border-radius: 15px;
+        background: white;
+        box-shadow: var(--shadow-lg);
+      }
+
+      .account-menu-head {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        padding: 10px;
+        border-bottom: 1px solid var(--line);
+      }
+
+      .account-menu button {
+        display: flex;
+        width: 100%;
+        min-height: 44px;
+        align-items: center;
+        gap: 10px;
+        padding: 0 11px;
+        border: 0;
+        border-radius: 9px;
+        background: transparent;
+        color: var(--ink-soft);
+        font-size: 11px;
+        font-weight: 750;
+        text-align: left;
+      }
+
+      .account-menu button:hover {
+        background: var(--green-50);
+        color: var(--green-800);
+      }
+
+      .client-main {
+        width: min(1450px, 100%);
+        margin: 0 auto;
+        padding: clamp(28px, 4vw, 48px) clamp(20px, 3vw, 34px) 54px;
+      }
+
+      .page-heading {
+        display: flex;
+        align-items: flex-end;
+        justify-content: space-between;
+        gap: 22px;
+        margin-bottom: 26px;
+      }
+
+      .eyebrow {
+        color: #5d8b7b;
+        font-size: 10px;
+        font-weight: 900;
+        letter-spacing: 0.16em;
+        text-transform: uppercase;
+      }
+
+      .page-heading h1 {
+        margin-top: 5px;
+        color: #18372f;
+        font-family: Georgia, "Songti SC", serif;
+        font-size: clamp(28px, 3vw, 38px);
+        font-weight: 700;
+        letter-spacing: -0.04em;
+        line-height: 1.2;
+      }
+
+      .page-heading p {
+        max-width: 760px;
+        margin-top: 6px;
+        color: #7a8983;
+        font-size: 12px;
+        line-height: 1.7;
+      }
+
+      .rating-chip {
+        display: inline-flex;
+        min-height: 36px;
+        align-items: center;
+        gap: 7px;
+        padding: 0 13px;
+        border: 1px solid var(--line);
+        border-radius: 999px;
+        background: white;
+        color: #60746c;
+        font-size: 10px;
+        font-weight: 800;
+      }
+
+      .card {
+        border: 1px solid var(--line);
+        border-radius: var(--radius-lg);
+        background: white;
+        box-shadow: var(--shadow-sm);
+      }
+
+      .filters {
+        display: grid;
+        grid-template-columns: minmax(220px, 2.2fr) repeat(4, minmax(126px, 0.75fr));
+        gap: 10px;
+        padding: 16px;
+      }
+
+      .field-control {
+        min-height: 46px;
+        padding: 0 14px;
+        border: 1px solid #dbe2df;
+        border-radius: 11px;
+        background: white;
+        color: #46564f;
+        font-size: 11px;
+        transition:
+          border-color 160ms var(--ease),
+          box-shadow 160ms var(--ease);
+      }
+
+      .field-control::placeholder {
+        color: #a0aaa5;
+      }
+
+      .field-control:focus {
+        border-color: var(--green-600);
+        box-shadow: 0 0 0 3px rgba(44, 123, 103, 0.1);
+      }
+
+      .results-meta {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        margin: 20px 0 14px;
+        color: #52645c;
+        font-size: 11px;
+      }
+
+      .results-meta strong {
+        color: #44564e;
+        font-size: 12px;
+      }
+
+      .task-grid {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 16px;
+      }
+
+      .task-card {
+        position: relative;
+        display: flex;
+        min-height: 264px;
+        flex-direction: column;
+        padding: 22px;
+        overflow: hidden;
+        border: 1px solid #dce4e0;
+        border-radius: 16px;
+        background: rgba(255, 255, 255, 0.9);
+        transition:
+          transform 190ms var(--ease),
+          border-color 190ms var(--ease),
+          box-shadow 190ms var(--ease);
+      }
+
+      .task-card:hover {
+        border-color: #bfd1c9;
+        transform: translateY(-2px);
+        box-shadow: var(--shadow-md);
+      }
+
+      .task-card-top {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+      }
+
+      .chip-row {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+      }
+
+      .badge {
+        display: inline-flex;
+        min-height: 24px;
+        align-items: center;
+        gap: 5px;
+        padding: 3px 9px;
+        border-radius: 999px;
+        background: #eef2f0;
+        color: #607069;
+        font-size: 9px;
+        font-weight: 850;
+        white-space: nowrap;
+      }
+
+      .badge::before {
+        width: 5px;
+        height: 5px;
+        border-radius: 50%;
+        background: currentColor;
+        content: "";
+      }
+
+      .badge.success {
+        background: var(--success-bg);
+        color: var(--success);
+      }
+
+      .badge.warning {
+        background: var(--warning-bg);
+        color: var(--warning);
+      }
+
+      .badge.danger {
+        background: var(--danger-bg);
+        color: var(--danger);
+      }
+
+      .badge.info {
+        background: var(--info-bg);
+        color: var(--info);
+      }
+
+      .badge.violet {
+        background: var(--violet-bg);
+        color: var(--violet);
+      }
+
+      .star-label {
+        color: #8b9691;
+        font-size: 9px;
+        font-weight: 800;
+      }
+
+      .task-card h2 {
+        margin-top: 10px;
+        color: #233a32;
+        font-size: 17px;
+        letter-spacing: -0.02em;
+      }
+
+      .task-card .summary {
+        margin-top: 5px;
+        color: #52645c;
+        font-size: 12px;
+        line-height: 1.65;
+      }
+
+      .task-card-info {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto;
+        gap: 18px;
+        margin-top: auto;
+        padding-top: 18px;
+        border-top: 1px solid #e7ece9;
+      }
+
+      .reward small,
+      .reward strong {
+        display: block;
+      }
+
+      .reward small {
+        color: #929d98;
+        font-size: 9px;
+      }
+
+      .reward strong {
+        margin-top: 4px;
+        color: var(--green-700);
+        font-family: Georgia, serif;
+        font-size: 18px;
+      }
+
+      .task-dates {
+        color: #8b9691;
+        font-size: 9px;
+        line-height: 1.7;
+        text-align: right;
+      }
+
+      .task-card-actions {
+        margin-top: 14px;
+      }
+
+      .button {
+        display: inline-flex;
+        min-height: 43px;
+        align-items: center;
+        justify-content: center;
+        gap: 8px;
+        padding: 0 16px;
+        border-radius: 10px;
+        font-size: 11px;
+        font-weight: 850;
+        transition:
+          background 160ms var(--ease),
+          border-color 160ms var(--ease),
+          transform 160ms var(--ease),
+          box-shadow 160ms var(--ease);
+      }
+
+      .button:hover {
+        transform: translateY(-1px);
+      }
+
+      .button:active {
+        transform: scale(0.97);
+      }
+
+      .button-primary {
+        border: 1px solid var(--green-800);
+        background: var(--green-800);
+        color: white;
+        box-shadow: 0 5px 14px rgba(23, 79, 67, 0.15);
+      }
+
+      .button-primary:hover {
+        background: var(--green-900);
+      }
+
+      .button-secondary {
+        border: 1px solid var(--line-strong);
+        background: white;
+        color: #354940;
+      }
+
+      .button-secondary:hover {
+        background: #f7f9f8;
+      }
+
+      .button-soft {
+        border: 1px solid #d5e7df;
+        background: var(--green-50);
+        color: var(--green-700);
+      }
+
+      .button-danger {
+        border: 1px solid #e5bab5;
+        background: var(--danger-bg);
+        color: var(--danger);
+      }
+
+      .button-block {
+        width: 100%;
+      }
+
+      .unavailable {
+        margin-top: 6px;
+        color: #a16a62;
+        font-size: 9px;
+        text-align: center;
+      }
+
+      .panel-header {
+        display: flex;
+        align-items: flex-start;
+        justify-content: space-between;
+        gap: 18px;
+        padding: 18px 20px;
+        border-bottom: 1px solid var(--line);
+      }
+
+      .panel-header h2 {
+        color: #273b33;
+        font-size: 14px;
+      }
+
+      .panel-header p {
+        margin-top: 3px;
+        color: var(--muted);
+        font-size: 9px;
+      }
+
+      .data-table-wrap {
+        overflow-x: auto;
+      }
+
+      table {
+        width: 100%;
+        border-collapse: collapse;
+      }
+
+      th,
+      td {
+        padding: 13px 16px;
+        border-bottom: 1px solid #e7ece9;
+        text-align: left;
+        white-space: nowrap;
+      }
+
+      th {
+        background: var(--surface-soft);
+        color: #7b8882;
+        font-size: 9px;
+        font-weight: 850;
+        letter-spacing: 0.04em;
+      }
+
+      td {
+        color: #3f5149;
+        font-size: 10px;
+      }
+
+      tbody tr {
+        transition: background 150ms var(--ease);
+      }
+
+      tbody tr:hover {
+        background: #fbfdfc;
+      }
+
+      .inline-user {
+        display: flex;
+        align-items: center;
+        gap: 9px;
+      }
+
+      .avatar {
+        display: grid;
+        width: 34px;
+        height: 34px;
+        flex: 0 0 auto;
+        place-items: center;
+        border-radius: 50%;
+        background: #dcece7;
+        color: var(--green-800);
+        font-size: 11px;
+        font-weight: 900;
+      }
+
+      .timeline-bar {
+        display: grid;
+        grid-template-columns: repeat(6, minmax(0, 1fr));
+        gap: 8px;
+        padding: 18px 20px;
+        border-bottom: 1px solid var(--line);
+      }
+
+      .timeline-step {
+        position: relative;
+        min-width: 0;
+        padding-top: 13px;
+        border-top: 2px solid #e3e9e6;
+      }
+
+      .timeline-step::before {
+        position: absolute;
+        top: -5px;
+        left: 0;
+        width: 8px;
+        height: 8px;
+        border-radius: 50%;
+        background: #cbd5d0;
+        content: "";
+      }
+
+      .timeline-step.done {
+        border-color: #75b49c;
+      }
+
+      .timeline-step.done::before {
+        background: var(--green-600);
+      }
+
+      .timeline-step.current {
+        border-color: #dfb957;
+      }
+
+      .timeline-step.current::before {
+        background: #d4a532;
+        box-shadow: 0 0 0 4px rgba(212, 165, 50, 0.14);
+      }
+
+      .timeline-step strong,
+      .timeline-step small {
+        display: block;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+
+      .timeline-step strong {
+        color: #40534a;
+        font-size: 9px;
+      }
+
+      .timeline-step small {
+        margin-top: 2px;
+        color: #8b9791;
+        font-size: 8px;
+      }
+
+      .workspace {
+        display: grid;
+        grid-template-columns: 230px minmax(0, 1fr) 300px;
+        gap: 14px;
+      }
+
+      .project-list,
+      .workspace-main,
+      .workspace-side {
+        min-width: 0;
+      }
+
+      .project-list {
+        align-self: start;
+        overflow: hidden;
+      }
+
+      .project-item {
+        display: block;
+        width: 100%;
+        padding: 15px;
+        border: 0;
+        border-bottom: 1px solid var(--line);
+        background: white;
+        text-align: left;
+      }
+
+      .project-item:hover {
+        background: #f7faf8;
+      }
+
+      .project-item.is-active {
+        background: var(--green-50);
+        box-shadow: inset 3px 0 var(--green-600);
+      }
+
+      .project-item strong,
+      .project-item small {
+        display: block;
+      }
+
+      .project-item strong {
+        color: #30463d;
+        font-size: 11px;
+      }
+
+      .project-item small {
+        margin-top: 4px;
+        color: #7c8b85;
+        font-size: 9px;
+      }
+
+      .project-summary {
+        overflow: hidden;
+      }
+
+      .project-summary-top {
+        display: flex;
+        align-items: flex-start;
+        justify-content: space-between;
+        gap: 18px;
+        padding: 20px;
+      }
+
+      .project-summary h2 {
+        margin-top: 7px;
+        color: #203b32;
+        font-size: 18px;
+      }
+
+      .project-summary p {
+        margin-top: 5px;
+        color: #7b8983;
+        font-size: 10px;
+      }
+
+      .project-price {
+        text-align: right;
+      }
+
+      .project-price small,
+      .project-price strong {
+        display: block;
+      }
+
+      .project-price small {
+        color: #8b9691;
+        font-size: 9px;
+      }
+
+      .project-price strong {
+        margin-top: 3px;
+        color: var(--green-700);
+        font-family: Georgia, serif;
+        font-size: 21px;
+      }
+
+      .parallel-note {
+        display: flex;
+        align-items: flex-start;
+        gap: 9px;
+        margin: 14px;
+        padding: 12px;
+        border: 1px solid #d6e6df;
+        border-radius: 11px;
+        background: var(--green-50);
+        color: #315f51;
+        font-size: 9px;
+        line-height: 1.65;
+      }
+
+      .note-symbol {
+        display: grid;
+        width: 21px;
+        height: 21px;
+        flex: 0 0 auto;
+        place-items: center;
+        border-radius: 7px;
+        background: white;
+        font-weight: 900;
+      }
+
+      .stage-list {
+        display: grid;
+        gap: 8px;
+        padding: 14px;
+      }
+
+      .stage-card {
+        display: grid;
+        grid-template-columns: 32px minmax(0, 1fr) 90px 78px 18px;
+        align-items: center;
+        gap: 11px;
+        width: 100%;
+        padding: 12px;
+        border: 1px solid var(--line);
+        border-radius: 11px;
+        background: white;
+        text-align: left;
+        transition:
+          border-color 160ms var(--ease),
+          transform 160ms var(--ease),
+          box-shadow 160ms var(--ease);
+      }
+
+      .stage-card:hover {
+        border-color: #b9d0c6;
+        transform: translateY(-1px);
+        box-shadow: 0 8px 20px rgba(20, 62, 48, 0.06);
+      }
+
+      .stage-card.is-active {
+        border-color: var(--green-600);
+        background: #fbfdfc;
+        box-shadow: 0 0 0 2px rgba(44, 123, 103, 0.08);
+      }
+
+      .stage-index {
+        display: grid;
+        width: 30px;
+        height: 30px;
+        place-items: center;
+        border-radius: 9px;
+        background: #edf3f0;
+        color: var(--green-700);
+        font-size: 9px;
+        font-weight: 900;
+      }
+
+      .stage-copy strong,
+      .stage-copy small {
+        display: block;
+      }
+
+      .stage-copy strong {
+        color: #334a40;
+        font-size: 10px;
+      }
+
+      .stage-copy small {
+        margin-top: 3px;
+        overflow: hidden;
+        color: #7e8b86;
+        font-size: 8px;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+
+      .stage-date {
+        color: #829089;
+        font-size: 8px;
+      }
+
+      .workspace-side {
+        display: grid;
+        align-content: start;
+        gap: 14px;
+      }
+
+      .detail-body {
+        padding: 18px;
+      }
+
+      .detail-body h3 {
+        color: #2b4238;
+        font-size: 15px;
+      }
+
+      .detail-body > p {
+        margin-top: 5px;
+        color: #7b8983;
+        font-size: 9px;
+        line-height: 1.65;
+      }
+
+      .detail-list {
+        display: grid;
+        gap: 9px;
+        margin: 15px 0 0;
+      }
+
+      .detail-row {
+        display: flex;
+        align-items: flex-start;
+        justify-content: space-between;
+        gap: 14px;
+        padding-bottom: 9px;
+        border-bottom: 1px dashed var(--line);
+        font-size: 9px;
+      }
+
+      .detail-row:last-child {
+        padding-bottom: 0;
+        border-bottom: 0;
+      }
+
+      .detail-row dt {
+        color: #829089;
+      }
+
+      .detail-row dd {
+        margin: 0;
+        color: #3f534a;
+        font-weight: 800;
+        text-align: right;
+      }
+
+      .review-note {
+        margin-top: 14px;
+        padding: 11px;
+        border-radius: 9px;
+        background: var(--warning-bg);
+        color: #71551b;
+        font-size: 9px;
+        line-height: 1.65;
+      }
+
+      .button-row {
+        display: flex;
+        gap: 8px;
+        margin-top: 14px;
+      }
+
+      .button-row > * {
+        flex: 1;
+      }
+
+      .secure-card {
+        padding: 18px;
+        border-color: #d8e3df;
+        background:
+          linear-gradient(125deg, rgba(219, 238, 230, 0.6), transparent 65%),
+          white;
+      }
+
+      .secure-card h3 {
+        color: #29463b;
+        font-size: 12px;
+      }
+
+      .secure-card p {
+        margin-top: 5px;
+        color: #71817a;
+        font-size: 9px;
+        line-height: 1.6;
+      }
+
+      .status-catalog {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 8px;
+        padding: 14px;
+      }
+
+      .status-sample {
+        min-height: 94px;
+        padding: 12px;
+        border: 1px solid var(--line);
+        border-radius: 10px;
+        background: var(--surface-soft);
+      }
+
+      .status-sample h4 {
+        margin-top: 9px;
+        color: #3a4e45;
+        font-size: 9px;
+      }
+
+      .status-sample p {
+        margin-top: 3px;
+        color: #89958f;
+        font-size: 8px;
+        line-height: 1.5;
+      }
+
+      .account-grid {
+        display: grid;
+        grid-template-columns: minmax(0, 1.1fr) minmax(300px, 0.9fr);
+        gap: 16px;
+      }
+
+      .balance-card {
+        position: relative;
+        min-height: 250px;
+        padding: 26px;
+        overflow: hidden;
+        border: 0;
+        background: var(--green-950);
+        color: white;
+      }
+
+      .balance-card::after {
+        position: absolute;
+        right: -80px;
+        bottom: -120px;
+        width: 280px;
+        height: 280px;
+        border: 42px solid rgba(255, 255, 255, 0.035);
+        border-radius: 50%;
+        content: "";
+      }
+
+      .balance-card > * {
+        position: relative;
+        z-index: 1;
+      }
+
+      .balance-card small {
+        color: rgba(255, 255, 255, 0.55);
+        font-size: 9px;
+      }
+
+      .balance-value {
+        margin-top: 8px;
+        font-family: Georgia, serif;
+        font-size: 43px;
+        letter-spacing: -0.04em;
+      }
+
+      .balance-split {
+        display: flex;
+        gap: 28px;
+        margin-top: 18px;
+      }
+
+      .balance-split span,
+      .balance-split strong,
+      .balance-split small {
+        display: block;
+      }
+
+      .balance-split strong {
+        margin-top: 3px;
+        font-size: 12px;
+      }
+
+      .wallet-card {
+        padding: 22px;
+      }
+
+      .wallet-address {
+        margin-top: 16px;
+        padding: 13px;
+        border: 1px dashed #bdcbc5;
+        border-radius: 10px;
+        background: #f7f9f8;
+        color: #43544c;
+        font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+        font-size: 9px;
+        word-break: break-all;
+      }
+
+      .admin-shell {
+        display: grid;
+        grid-template-columns: 252px minmax(0, 1fr);
+        min-height: calc(100vh - 104px);
+        background: var(--canvas);
+      }
+
+      .admin-sidebar {
+        position: sticky;
+        top: 104px;
+        display: flex;
+        height: calc(100vh - 104px);
+        flex-direction: column;
+        background: #14251e;
+        color: white;
+      }
+
+      .admin-brand {
+        display: flex;
+        align-items: center;
+        gap: 11px;
+        padding: 20px;
+        border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+      }
+
+      .admin-brand-mark {
+        display: grid;
+        width: 40px;
+        height: 40px;
+        place-items: center;
+        border-radius: 12px;
+        background: #d6f0e5;
+        color: #123f31;
+        font-size: 16px;
+        font-weight: 900;
+      }
+
+      .admin-brand strong,
+      .admin-brand small {
+        display: block;
+      }
+
+      .admin-brand small {
+        margin-top: 2px;
+        color: rgba(255, 255, 255, 0.42);
+        font-size: 9px;
+        font-weight: 700;
+        letter-spacing: 0.15em;
+      }
+
+      .admin-mock {
+        margin: 16px 16px 4px;
+        padding: 11px;
+        border: 1px solid rgba(127, 198, 174, 0.22);
+        border-radius: 11px;
+        background: rgba(216, 242, 232, 0.06);
+      }
+
+      .admin-mock strong {
+        display: block;
+        color: #b9e6d6;
+        font-size: 9px;
+        letter-spacing: 0.07em;
+      }
+
+      .admin-mock small {
+        display: block;
+        margin-top: 4px;
+        color: rgba(255, 255, 255, 0.45);
+        font-size: 8px;
+      }
+
+      .admin-nav {
+        display: grid;
+        gap: 4px;
+        padding: 12px;
+      }
+
+      .admin-nav button {
+        display: grid;
+        grid-template-columns: 30px minmax(0, 1fr);
+        align-items: center;
+        width: 100%;
+        min-height: 52px;
+        padding: 7px 10px;
+        border: 0;
+        border-radius: 11px;
+        background: transparent;
+        color: rgba(255, 255, 255, 0.66);
+        text-align: left;
+        transition:
+          color 160ms var(--ease),
+          background 160ms var(--ease),
+          transform 160ms var(--ease);
+      }
+
+      .admin-nav button:hover {
+        background: rgba(255, 255, 255, 0.07);
+        color: white;
+        transform: translateX(2px);
+      }
+
+      .admin-nav button.is-active {
+        background: white;
+        color: #173229;
+      }
+
+      .admin-nav-icon {
+        font-size: 10px;
+        font-weight: 900;
+      }
+
+      .admin-nav strong,
+      .admin-nav small {
+        display: block;
+      }
+
+      .admin-nav strong {
+        font-size: 11px;
+      }
+
+      .admin-nav small {
+        margin-top: 2px;
+        color: rgba(255, 255, 255, 0.68);
+        font-size: 10px;
+      }
+
+      .admin-nav button.is-active small {
+        color: #68786f;
+      }
+
+      .admin-profile {
+        margin-top: auto;
+        padding: 14px;
+        border-top: 1px solid rgba(255, 255, 255, 0.1);
+      }
+
+      .admin-profile-inner {
+        display: flex;
+        align-items: center;
+        gap: 9px;
+        padding: 10px;
+        border-radius: 11px;
+        background: rgba(255, 255, 255, 0.06);
+      }
+
+      .admin-profile strong,
+      .admin-profile small {
+        display: block;
+      }
+
+      .admin-profile strong {
+        font-size: 10px;
+      }
+
+      .admin-profile small {
+        margin-top: 2px;
+        color: rgba(255, 255, 255, 0.4);
+        font-size: 8px;
+      }
+
+      .admin-main {
+        min-width: 0;
+      }
+
+      .admin-topbar {
+        position: sticky;
+        top: 104px;
+        z-index: 40;
+        display: flex;
+        min-height: 68px;
+        align-items: center;
+        gap: 16px;
+        padding: 0 30px;
+        border-bottom: 1px solid #dfe4e1;
+        background: rgba(248, 250, 249, 0.95);
+        backdrop-filter: blur(14px);
+      }
+
+      .admin-topbar > div:first-child {
+        min-width: 0;
+        flex: 1;
+      }
+
+      .admin-crumb {
+        color: #7a8681;
+        font-size: 9px;
+        font-weight: 800;
+        letter-spacing: 0.1em;
+        text-transform: uppercase;
+      }
+
+      .admin-topbar h2 {
+        margin-top: 2px;
+        overflow: hidden;
+        color: #26382f;
+        font-size: 12px;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+
+      .admin-content {
+        width: min(1640px, 100%);
+        margin: 0 auto;
+        padding: 28px 30px 48px;
+      }
+
+      .admin-page-title {
+        display: flex;
+        align-items: flex-end;
+        justify-content: space-between;
+        gap: 18px;
+        margin-bottom: 20px;
+      }
+
+      .admin-page-title h1 {
+        color: #22352d;
+        font-size: 24px;
+        letter-spacing: -0.03em;
+      }
+
+      .admin-page-title p {
+        margin-top: 5px;
+        color: var(--muted);
+        font-size: 10px;
+      }
+
+      .metric-grid {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 12px;
+      }
+
+      .metric-card {
+        padding: 17px;
+      }
+
+      .metric-card small {
+        color: #7d8a84;
+        font-size: 9px;
+      }
+
+      .metric-card strong {
+        display: block;
+        margin-top: 7px;
+        color: #223a31;
+        font-family: Georgia, serif;
+        font-size: 24px;
+        letter-spacing: -0.03em;
+      }
+
+      .metric-card p {
+        margin-top: 4px;
+        color: #89958f;
+        font-size: 8px;
+      }
+
+      .dashboard-grid {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) 310px;
+        gap: 14px;
+        margin-top: 14px;
+      }
+
+      .side-list {
+        display: grid;
+        gap: 8px;
+        padding: 14px;
+      }
+
+      .alert-row {
+        padding: 12px;
+        border: 1px solid var(--line);
+        border-radius: 10px;
+        background: #fbfcfc;
+      }
+
+      .alert-row strong,
+      .alert-row small {
+        display: block;
+      }
+
+      .alert-row strong {
+        color: #3b4f46;
+        font-size: 9px;
+      }
+
+      .alert-row small {
+        margin-top: 3px;
+        color: #84918b;
+        font-size: 8px;
+      }
+
+      .task-admin-grid {
+        display: grid;
+        grid-template-columns: 290px minmax(0, 1fr);
+        gap: 14px;
+      }
+
+      .admin-task-list {
+        overflow: hidden;
+        align-self: start;
+      }
+
+      .admin-task-item {
+        width: 100%;
+        padding: 14px;
+        border: 0;
+        border-bottom: 1px solid var(--line);
+        background: white;
+        text-align: left;
+      }
+
+      .admin-task-item:hover {
+        background: #f7f9f8;
+      }
+
+      .admin-task-item.is-active {
+        background: var(--green-50);
+        box-shadow: inset 3px 0 var(--green-600);
+      }
+
+      .admin-task-item strong,
+      .admin-task-item small {
+        display: block;
+      }
+
+      .admin-task-item strong {
+        color: #354940;
+        font-size: 10px;
+      }
+
+      .admin-task-item small {
+        margin-top: 4px;
+        color: #829089;
+        font-size: 8px;
+      }
+
+      .task-operations {
+        min-width: 0;
+      }
+
+      .operation-tabs {
+        display: flex;
+        gap: 5px;
+        padding: 8px;
+        border-bottom: 1px solid var(--line);
+        overflow-x: auto;
+      }
+
+      .operation-tabs button {
+        min-height: 34px;
+        padding: 0 12px;
+        border: 0;
+        border-radius: 8px;
+        background: transparent;
+        color: #6c7a74;
+        font-size: 9px;
+        font-weight: 800;
+        white-space: nowrap;
+      }
+
+      .operation-tabs button:hover {
+        background: #f0f4f2;
+      }
+
+      .operation-tabs button.is-active {
+        background: var(--green-50);
+        color: var(--green-700);
+      }
+
+      .operation-body {
+        padding: 16px;
+      }
+
+      .split-grid {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) 280px;
+        gap: 12px;
+      }
+
+      .creator-table-actions {
+        display: flex;
+        gap: 6px;
+      }
+
+      .permission-table input {
+        width: 15px;
+        height: 15px;
+        accent-color: var(--green-700);
+      }
+
+      .modal {
+        width: min(590px, calc(100vw - 28px));
+        max-height: min(780px, calc(100vh - 28px));
+        padding: 0;
+        overflow: hidden auto;
+        border: 0;
+        border-radius: 17px;
+        background: white;
+        box-shadow: var(--shadow-lg);
+      }
+
+      .modal.wide {
+        width: min(820px, calc(100vw - 28px));
+      }
+
+      .modal::backdrop {
+        background: rgba(10, 26, 20, 0.55);
+        backdrop-filter: blur(5px);
+      }
+
+      .modal-header {
+        display: flex;
+        align-items: flex-start;
+        justify-content: space-between;
+        gap: 18px;
+        padding: 20px 22px;
+        border-bottom: 1px solid var(--line);
+      }
+
+      .modal-header h2 {
+        color: #273c33;
+        font-size: 15px;
+      }
+
+      .modal-header p {
+        margin-top: 4px;
+        color: var(--muted);
+        font-size: 9px;
+        line-height: 1.6;
+      }
+
+      .modal-body {
+        padding: 22px;
+      }
+
+      .modal-footer {
+        display: flex;
+        justify-content: flex-end;
+        gap: 8px;
+        padding: 14px 22px;
+        border-top: 1px solid var(--line);
+        background: var(--surface-soft);
+      }
+
+      .form-field {
+        display: grid;
+        gap: 6px;
+        margin-bottom: 14px;
+      }
+
+      .form-field label {
+        color: #40524a;
+        font-size: 9px;
+        font-weight: 800;
+      }
+
+      .form-field input,
+      .form-field textarea,
+      .form-field select {
+        width: 100%;
+        min-height: 44px;
+        padding: 10px 12px;
+        border: 1px solid var(--line-strong);
+        border-radius: 10px;
+        background: white;
+        font-size: 10px;
+      }
+
+      .form-field textarea {
+        min-height: 88px;
+        resize: vertical;
+      }
+
+      .template-editor {
+        min-width: 1040px;
+      }
+
+      .template-editor input,
+      .template-editor textarea {
+        width: 100%;
+        min-width: 130px;
+        min-height: 42px;
+        padding: 9px 10px;
+        border: 1px solid var(--line-strong);
+        border-radius: 9px;
+        background: white;
+        color: var(--ink);
+        font: inherit;
+        line-height: 1.5;
+        resize: vertical;
+      }
+
+      .template-editor textarea {
+        min-width: 210px;
+        min-height: 72px;
+      }
+
+      .upload-zone {
+        padding: 24px;
+        border: 1px dashed #a5bbb2;
+        border-radius: 12px;
+        background: #f7faf8;
+        text-align: center;
+      }
+
+      .upload-zone strong,
+      .upload-zone small {
+        display: block;
+      }
+
+      .upload-zone strong {
+        color: #385148;
+        font-size: 10px;
+      }
+
+      .upload-zone small {
+        margin-top: 4px;
+        color: #56675f;
+        font-size: 10px;
+      }
+
+      .script-reader {
+        position: relative;
+        overflow: hidden;
+        border: 1px solid #eadfc7;
+        border-radius: 12px;
+        background:
+          linear-gradient(rgba(137, 108, 52, 0.045) 1px, transparent 1px),
+          #fbf6eb;
+        background-size: 100% 27px;
+      }
+
+      .script-copy {
+        position: relative;
+        z-index: 1;
+        max-height: 430px;
+        padding: 26px;
+        overflow: auto;
+        color: #473d2c;
+        font-family: Georgia, "Songti SC", serif;
+        font-size: 12px;
+        line-height: 2.05;
+        user-select: none;
+      }
+
+      .watermark {
+        position: absolute;
+        inset: -80px;
+        z-index: 2;
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        align-content: space-around;
+        gap: 48px;
+        pointer-events: none;
+        transform: rotate(-22deg);
+      }
+
+      .watermark span {
+        color: rgba(61, 78, 67, 0.095);
+        font-family: ui-monospace, monospace;
+        font-size: 8px;
+        font-weight: 900;
+        white-space: nowrap;
+      }
+
+      .developer-fab {
+        position: fixed;
+        right: 22px;
+        bottom: 18px;
+        z-index: 90;
+        display: inline-flex;
+        min-height: 45px;
+        align-items: center;
+        gap: 8px;
+        padding: 0 16px;
+        border: 0;
+        border-radius: 12px;
+        background: var(--blue);
+        box-shadow: 0 10px 30px rgba(23, 109, 244, 0.28);
+        color: white;
+        font-size: 10px;
+        font-weight: 850;
+      }
+
+      .developer-fab:hover {
+        background: var(--blue-dark);
+        transform: translateY(-1px);
+      }
+
+      .developer-panel {
+        position: fixed;
+        top: 0;
+        right: 0;
+        bottom: 0;
+        z-index: 120;
+        width: min(390px, 92vw);
+        padding: 22px;
+        overflow: auto;
+        border-left: 1px solid var(--line);
+        background: white;
+        box-shadow: var(--shadow-lg);
+        transform: translateX(105%);
+        transition: transform 260ms var(--ease);
+      }
+
+      .developer-panel.is-open {
+        transform: translateX(0);
+      }
+
+      .developer-panel-head {
+        display: flex;
+        align-items: flex-start;
+        justify-content: space-between;
+        gap: 12px;
+        padding-bottom: 16px;
+        border-bottom: 1px solid var(--line);
+      }
+
+      .developer-panel h2 {
+        color: #283b33;
+        font-size: 16px;
+      }
+
+      .developer-panel p {
+        margin-top: 4px;
+        color: #56675f;
+        font-size: 11px;
+      }
+
+      .mock-group {
+        margin-top: 17px;
+      }
+
+      .mock-group > strong {
+        display: block;
+        margin-bottom: 8px;
+        color: #405249;
+        font-size: 9px;
+      }
+
+      .mock-options {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+      }
+
+      .mock-options button {
+        min-height: 40px;
+        padding: 0 10px;
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        background: white;
+        color: #4f6159;
+        font-size: 10px;
+        font-weight: 800;
+      }
+
+      .mock-options button:hover {
+        border-color: #b9cac3;
+        background: #f7f9f8;
+      }
+
+      .mock-options button.is-active {
+        border-color: var(--blue);
+        background: var(--blue-soft);
+        color: var(--blue-dark);
+      }
+
+      .drawer-backdrop {
+        position: fixed;
+        inset: 0;
+        z-index: 110;
+        border: 0;
+        background: rgba(9, 24, 18, 0.35);
+        backdrop-filter: blur(3px);
+      }
+
+      .toast {
+        position: fixed;
+        right: 24px;
+        bottom: 78px;
+        z-index: 150;
+        display: grid;
+        grid-template-columns: 28px 1fr auto;
+        align-items: start;
+        gap: 9px;
+        width: min(360px, calc(100vw - 32px));
+        padding: 13px;
+        border: 1px solid #c8dad2;
+        border-radius: 13px;
+        background: white;
+        box-shadow: var(--shadow-lg);
+        opacity: 0;
+        pointer-events: none;
+        transform: translateY(14px);
+        transition:
+          opacity 190ms var(--ease),
+          transform 190ms var(--ease);
+      }
+
+      .toast.is-visible {
+        opacity: 1;
+        pointer-events: auto;
+        transform: translateY(0);
+      }
+
+      .toast-icon {
+        display: grid;
+        width: 27px;
+        height: 27px;
+        place-items: center;
+        border-radius: 8px;
+        background: var(--green-50);
+        color: var(--green-700);
+        font-weight: 900;
+      }
+
+      .toast strong,
+      .toast small {
+        display: block;
+      }
+
+      .toast strong {
+        color: #34483f;
+        font-size: 10px;
+      }
+
+      .toast small {
+        margin-top: 3px;
+        color: #7d8984;
+        font-size: 8px;
+      }
+
+      .toast button {
+        border: 0;
+        background: transparent;
+        color: #87928d;
+      }
+
+      .empty-state {
+        display: grid;
+        min-height: 280px;
+        place-items: center;
+        padding: 34px;
+        text-align: center;
+      }
+
+      .empty-symbol {
+        display: grid;
+        width: 48px;
+        height: 48px;
+        margin: 0 auto;
+        place-items: center;
+        border-radius: 15px;
+        background: var(--green-50);
+        color: var(--green-700);
+        font-weight: 900;
+      }
+
+      .empty-state h3 {
+        margin-top: 12px;
+        color: #3b4f46;
+        font-size: 12px;
+      }
+
+      .empty-state p {
+        max-width: 420px;
+        margin-top: 5px;
+        color: #84918b;
+        font-size: 9px;
+        line-height: 1.65;
+      }
+
+      @media (max-width: 1180px) {
+        .global-header {
+          grid-template-columns: 190px auto 1fr;
+        }
+
+        .mock-label,
+        .timezone {
+          display: none;
+        }
+
+        .workspace {
+          grid-template-columns: 210px minmax(0, 1fr);
+        }
+
+        .workspace-side {
+          grid-column: 1 / -1;
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+
+        .status-catalog {
+          grid-template-columns: repeat(3, minmax(0, 1fr));
+        }
+
+        .dashboard-grid {
+          grid-template-columns: 1fr;
+        }
+      }
+
+      @media (max-width: 920px) {
+        .button,
+        .operation-tabs button,
+        .admin-task-item,
+        .mock-options button {
+          min-height: 44px !important;
+        }
+
+        .global-header {
+          grid-template-columns: 1fr auto;
+          min-height: 62px;
+          padding: 0 16px;
+        }
+
+        .surface-switch {
+          grid-column: 1 / -1;
+          grid-row: 2;
+          justify-self: center;
+          margin-bottom: 8px;
+        }
+
+        .global-actions {
+          grid-column: 2;
+          grid-row: 1;
+        }
+
+        .locale,
+        .role-trigger {
+          display: none;
+        }
+
+        .disclaimer {
+          padding: 6px 16px;
+        }
+
+        .client-toolbar {
+          position: static;
+          padding: 0 16px;
+        }
+
+        .client-nav {
+          max-width: calc(100vw - 120px);
+          overflow-x: auto;
+        }
+
+        .timezone-chip {
+          display: none;
+        }
+
+        .filters {
+          grid-template-columns: 1fr 1fr;
+        }
+
+        .filters input {
+          grid-column: 1 / -1;
+        }
+
+        .task-grid {
+          grid-template-columns: 1fr;
+        }
+
+        .admin-shell {
+          grid-template-columns: 1fr;
+        }
+
+        .admin-sidebar {
+          position: static;
+          height: auto;
+        }
+
+        .admin-brand,
+        .admin-mock,
+        .admin-profile {
+          display: none;
+        }
+
+        .admin-nav {
+          display: flex;
+          gap: 4px;
+          padding: 9px 12px;
+          overflow-x: auto;
+        }
+
+        .admin-nav button {
+          grid-template-columns: 20px auto;
+          min-width: max-content;
+          min-height: 44px;
+          padding: 5px 10px;
+        }
+
+        .admin-nav small {
+          display: none;
+        }
+
+        .admin-topbar {
+          position: static;
+          padding: 0 18px;
+        }
+
+        .metric-grid {
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+
+        .task-admin-grid,
+        .split-grid,
+        .account-grid {
+          grid-template-columns: 1fr;
+        }
+
+        .admin-task-list {
+          display: flex;
+          overflow-x: auto;
+        }
+
+        .admin-task-item {
+          min-width: 220px;
+          border-right: 1px solid var(--line);
+        }
+      }
+
+      @media (max-width: 680px) {
+        .brand-name small,
+        .disclaimer .demo-account,
+        .disclaimer .audit-count {
+          display: none;
+        }
+
+        .client-toolbar {
+          align-items: flex-start;
+          flex-direction: column;
+          padding-top: 10px;
+          padding-bottom: 10px;
+        }
+
+        .client-nav {
+          width: 100%;
+          max-width: none;
+        }
+
+        .client-nav button {
+          padding: 0 13px;
+        }
+
+        .client-tools {
+          position: static;
+          width: 100%;
+          justify-content: flex-end;
+        }
+
+        .client-main,
+        .admin-content {
+          padding: 24px 14px 42px;
+        }
+
+        .page-heading,
+        .admin-page-title {
+          align-items: flex-start;
+          flex-direction: column;
+        }
+
+        .filters,
+        .metric-grid,
+        .workspace,
+        .workspace-side,
+        .status-catalog {
+          grid-template-columns: 1fr;
+        }
+
+        .project-list {
+          display: flex;
+          overflow-x: auto;
+        }
+
+        .project-item {
+          min-width: 210px;
+          border-right: 1px solid var(--line);
+        }
+
+        .timeline-bar {
+          grid-template-columns: repeat(3, 1fr);
+          row-gap: 15px;
+        }
+
+        .stage-card {
+          grid-template-columns: 30px minmax(0, 1fr) 70px;
+        }
+
+        .stage-date,
+        .stage-card > span:last-child {
+          display: none;
+        }
+
+        .task-card-info {
+          grid-template-columns: 1fr;
+        }
+
+        .task-dates {
+          text-align: left;
+        }
+
+        .modal-footer,
+        .button-row {
+          flex-direction: column-reverse;
+        }
+
+        .modal-footer > *,
+        .button-row > * {
+          width: 100%;
+        }
+      }
+
+      @media (prefers-reduced-motion: reduce) {
+        *,
+        *::before,
+        *::after {
+          scroll-behavior: auto !important;
+          animation-duration: 0.01ms !important;
+          transition-duration: 0.01ms !important;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <a class="skip-link" href="#main-content">跳到主要内容</a>
+
+    <header class="global-header">
+      <div class="brand" aria-label="远图 Yuantu">
+        <span class="brand-mark" aria-hidden="true">远</span>
+        <span class="brand-name">远图 <small>YUANTU</small></span>
+      </div>
+
+      <nav class="surface-switch" aria-label="产品端切换">
+        <button type="button" data-surface="client" class="is-active" aria-pressed="true">客户端</button>
+        <button type="button" data-surface="admin" aria-pressed="false">管理端</button>
+      </nav>
+
+      <div class="global-actions">
+        <span class="mock-label">♙ 本地 Mock 环境</span>
+        <span class="timezone">◎ Asia/Shanghai</span>
+        <select class="locale" aria-label="界面语言">
+          <option selected>简体中文</option>
+          <option>English · Shell</option>
+        </select>
+        <button class="icon-button" type="button" aria-label="通知" data-action="notifications">♧</button>
+        <button class="role-trigger" type="button" data-action="role">
+          <span class="role-avatar">演</span>
+          <span><small>演示角色</small><strong>全权限演示账号</strong></span>
+          <span aria-hidden="true">⌄</span>
+        </button>
+      </div>
+    </header>
+
+    <div class="disclaimer" role="note">
+      <span aria-hidden="true">♢</span>
+      <span>演示环境：链上交易、KYC、钱包风险与通知均为可切换 Mock，不会产生真实资金或身份验证。</span>
+      <span class="demo-account">✓ creator-demo-all · 全权限已开启</span>
+      <span class="audit-count">本次会话审计事件 <strong id="audit-count">18</strong></span>
+    </div>
+
+    <div id="app"></div>
+
+    <button class="developer-fab" type="button" data-action="developer" aria-controls="developer-panel" aria-expanded="false">▣ 开发者演示</button>
+    <button class="drawer-backdrop" id="drawer-backdrop" type="button" data-action="close-developer" aria-label="关闭开发者面板" hidden></button>
+    <aside class="developer-panel" id="developer-panel" role="dialog" aria-modal="true" aria-labelledby="developer-title" aria-hidden="true" hidden>
+      <div class="developer-panel-head">
+        <div>
+          <div class="eyebrow">Developer demo</div>
+          <h2 id="developer-title">Mock 结果切换</h2>
+          <p>仅影响当前 HTML 演示，不会连接真实服务。</p>
+        </div>
+        <button class="icon-button" type="button" data-action="close-developer" aria-label="关闭">×</button>
+      </div>
+      <div id="developer-content"></div>
+      <button class="button button-secondary button-block" style="margin-top:20px" type="button" data-action="reset">重置推荐场景</button>
+    </aside>
+
+    <dialog class="modal" id="modal" aria-labelledby="modal-title">
+      <div id="modal-content"></div>
+    </dialog>
+
+    <div class="toast" id="toast" role="status" aria-live="polite" aria-hidden="true" inert>
+      <span class="toast-icon">✓</span>
+      <span><strong id="toast-title">操作成功</strong><small id="toast-detail"></small></span>
+      <button type="button" data-action="close-toast" aria-label="关闭提示">×</button>
+    </div>
+
+    <script>
+      const originalTasks = [
+        {
+          id: "TASK-2401",
+          title: "新中式香氛品牌发布短片",
+          type: "原创题材",
+          status: "已分配",
+          stars: 3,
+          summary: "为国际香氛品牌创作 45 秒竖屏短片视觉方案，强调东方留白。",
+          reward: 1280,
+          applicants: 0,
+          applyAt: "2026/07/29 16:00",
+          deliverAt: "2026/08/04 16:00",
+        },
+        {
+          id: "TASK-2402",
+          title: "海外华人餐桌故事视觉海报",
+          type: "原创题材",
+          status: "待选人",
+          stars: 1,
+          summary: "围绕三代人餐桌记忆设计系列主视觉，用于线下文化展。",
+          reward: 860,
+          applicants: 3,
+          applyAt: "2026/07/28 22:00",
+          deliverAt: "2026/08/06 22:00",
+        },
+        {
+          id: "TASK-2403",
+          title: "智能茶具品牌动态标识",
+          type: "剧本二创",
+          status: "创作中",
+          stars: 3,
+          summary: "将既有标识扩展为 6 秒动态片头，用于海外发布会。",
+          reward: 720,
+          applicants: 5,
+          applyAt: "2026/07/22 18:00",
+          deliverAt: "2026/08/01 18:00",
+        },
+        {
+          id: "TASK-2404",
+          title: "城市漫游短片分镜优化",
+          type: "剧本二创",
+          status: "返修中",
+          stars: 1,
+          summary: "基于已确认脚本优化 30 镜分镜与节奏标注。",
+          reward: 640,
+          applicants: 4,
+          applyAt: "2026/07/17 14:00",
+          deliverAt: "2026/07/30 14:00",
+        },
+        {
+          id: "TASK-2405",
+          title: "节气礼盒全球版主视觉",
+          type: "剧本二创",
+          status: "已完成",
+          stars: 4,
+          summary: "完成节气礼盒海外版主视觉与电商延展。",
+          reward: 1180,
+          applicants: 0,
+          applyAt: "2026/06/17 16:00",
+          deliverAt: "2026/06/28 16:00",
+        },
+        {
+          id: "TASK-2406",
+          title: "旅行纪录片片头分镜",
+          type: "原创题材",
+          status: "失败",
+          stars: 3,
+          summary: "为华人迁徙主题纪录片设计片头分镜。",
+          reward: 940,
+          applicants: 0,
+          applyAt: "2026/05/18 16:00",
+          deliverAt: "2026/06/01 16:00",
+        },
+        {
+          id: "TASK-2407",
+          title: "非遗木作人物短片",
+          type: "原创题材",
+          status: "申诉中",
+          stars: 1,
+          summary: "为非遗木作人物故事制作 60 秒短片视觉包装。",
+          reward: 760,
+          applicants: 2,
+          applyAt: "2026/07/05 17:00",
+          deliverAt: "2026/07/21 17:00",
+        },
+        {
+          id: "TASK-2408",
+          title: "双语播客季封面系统",
+          type: "原创题材",
+          status: "审核中",
+          stars: 0,
+          summary: "为文化播客新一季制作封面系统和平台裁切规范。",
+          reward: 580,
+          applicants: 6,
+          applyAt: "2026/07/20 23:00",
+          deliverAt: "2026/07/27 23:00",
+        },
+        {
+          id: "TASK-2409",
+          title: "海外华人青年影像节动态预告",
+          type: "原创题材",
+          status: "邀请中",
+          stars: 3,
+          summary: "为青年影像节制作 30 秒动态预告，定向邀请多位具备动态视觉经验的创作者。",
+          reward: 960,
+          applicants: 0,
+          applyAt: "2026/07/31 20:00",
+          deliverAt: "2026/08/09 20:00",
+        },
+        {
+          id: "TASK-2410",
+          title: "海外中文书店夏季阅读主视觉",
+          type: "剧本二创",
+          status: "申请中",
+          stars: 1,
+          summary: "设计一套适配门店与社媒的夏季阅读活动主视觉，面向全球中文书店网络。",
+          reward: 720,
+          applicants: 1,
+          applyAt: "2026/08/02 18:00",
+          deliverAt: "2026/08/11 18:00",
+        },
+      ];
+
+      const workflowTask = {
+        id: "SCRIPT-2026-018",
+        title: "都市情感短剧《逆光而行》",
+        type: "剧本创作",
+        status: "制作中",
+        stars: 5,
+        summary: "新增业务流程演示：试稿唯一入选、线上合同、受控剧本、阶段并行审核与最终全额结算。",
+        reward: 18600,
+        applicants: 3,
+        applyAt: "2026/07/26 18:00",
+        deliverAt: "2026/08/29 18:00",
+      };
+
+      const initialStages = [
+        {
+          id: "s1",
+          name: "人物与世界观",
+          scope: "人物小传、关系图与世界观说明",
+          criteria: "主要人物目标、动机和关系一致，世界观规则无冲突。",
+          deadline: "08月06日 18:00",
+          status: "已通过",
+          versions: 2,
+          revisions: 1,
+          maxRevisions: 2,
+          note: "人物关系与主线目标清晰，已确认。",
+        },
+        {
+          id: "s2",
+          name: "全剧分集大纲",
+          scope: "30 集分集大纲与节奏节点",
+          criteria: "每集均有明确推进点，关键转折与人物选择形成因果闭环。",
+          deadline: "08月10日 18:00",
+          status: "修改中",
+          versions: 1,
+          revisions: 1,
+          maxRevisions: 2,
+          note: "第 18–22 集冲突升级不足，请强化人物选择的代价。",
+        },
+        {
+          id: "s3",
+          name: "前 10 集初稿",
+          scope: "第 1–10 集完整剧本",
+          criteria: "格式完整、对白可执行，单集时长和前十集悬念符合任务要求。",
+          deadline: "08月15日 18:00",
+          status: "待审核",
+          versions: 2,
+          revisions: 0,
+          maxRevisions: 2,
+          note: "V2 已提交，等待公司审核。",
+        },
+        {
+          id: "s4",
+          name: "中段剧情制作",
+          scope: "第 11–20 集完整剧本",
+          criteria: "中段冲突持续升级，人物弧光与既定分集大纲保持一致。",
+          deadline: "08月20日 18:00",
+          status: "制作中",
+          versions: 0,
+          revisions: 0,
+          maxRevisions: 2,
+          note: "可与前序阶段审核同步推进。",
+        },
+        {
+          id: "s5",
+          name: "后 10 集初稿",
+          scope: "第 21–30 集完整剧本",
+          criteria: "主线完成收束，伏笔有回收，结局符合已确认的创作方向。",
+          deadline: "08月25日 18:00",
+          status: "未开始",
+          versions: 0,
+          revisions: 0,
+          maxRevisions: 2,
+          note: "阶段已排期，尚未提交。",
+        },
+        {
+          id: "s6",
+          name: "终稿与素材清单",
+          scope: "全剧终稿、版本说明与素材清单",
+          criteria: "全部修改已合并，终稿无版本冲突，素材清单可直接交接制作。",
+          deadline: "08月29日 18:00",
+          status: "未开始",
+          versions: 0,
+          revisions: 0,
+          maxRevisions: 2,
+          note: "全部阶段通过后进入最终验收。",
+        },
+      ];
+
+      const clientApplications = [
+        ["海外华人餐桌故事视觉海报", "试稿审核中", "08月01日 14:28", "等待公司审核"],
+        ["都市情感短剧《逆光而行》", "已入选", "08月01日 15:42", "合同已签署"],
+        ["职场剧《第七码头》", "待签约", "07月31日 20:10", "08月04日 18:00 前签署"],
+        ["青春剧《飞行日记》", "签约超时", "07月29日 11:20", "入选资格已取消"],
+        ["悬疑剧《无人回信》", "未入选", "07月26日 17:35", "试稿版权仍归创作者"],
+        ["家庭剧《旧照片》", "已完成", "07月20日 09:18", "全款已进入余额"],
+      ];
+
+      const onboardingUsers = [
+        ["许嘉言", "加拿大 · 温哥华", "待审核", "2 个作品", "08月01日 09:20"],
+        ["宋清越", "澳大利亚 · 悉尼", "补充材料", "1 个作品", "07月31日 16:10"],
+        ["顾言川", "法国 · 巴黎", "已通过", "3 个作品", "07月29日 12:40"],
+        ["陈默", "新加坡", "已拒绝", "1 个作品", "07月28日 18:30"],
+        ["林知遥", "中国 · 上海", "正常", "5 个作品", "07月26日 10:15"],
+        ["唐棠", "美国 · 洛杉矶", "限制接单", "4 个作品", "07月23日 08:55"],
+        ["周砚", "英国 · 伦敦", "账号冻结", "2 个作品", "07月20日 14:22"],
+      ];
+
+      const initialRoles = [
+        ["任务运营", true, true, true, false, false, false],
+        ["内容审核", false, false, false, true, true, false],
+        ["财务结算", false, false, false, false, false, true],
+        ["账号风控", false, false, false, false, false, false],
+        ["超级管理员", true, true, true, true, true, true],
+      ];
+
+      const statusCatalog = {
+        task: [
+          ["草稿", "任务尚未发布"],
+          ["邀请中", "公司正在定向邀请"],
+          ["申请中", "创作者可公开申请"],
+          ["试稿征集中", "创作者可提交试稿"],
+          ["试稿审核中", "公司正在审核投稿"],
+          ["待选人", "等待选中唯一创作者"],
+          ["已分配", "任务已分配给指定创作者"],
+          ["待签约", "已选中，等待线上签署"],
+          ["签约超时", "资格取消，可改选"],
+          ["创作中", "创作者正在执行任务"],
+          ["制作中", "阶段制作与审核并行"],
+          ["审核中", "已提交内容等待审核"],
+          ["返修中", "当前内容需要修改"],
+          ["待最终验收", "全部阶段已经通过"],
+          ["申诉中", "历史任务申诉状态"],
+          ["争议中", "双方自行协商"],
+          ["已完成", "全款已计入余额"],
+          ["失败", "任务未按约完成"],
+          ["已关闭", "任务不再继续"],
+        ],
+        application: [
+          ["未提交", "尚未提交试稿"],
+          ["试稿已提交", "价格已接受，等待审核"],
+          ["试稿审核中", "公司正在查看试稿"],
+          ["已入选", "当前唯一入选创作者"],
+          ["待签约", "完整剧本仍不可访问"],
+          ["双方已签署", "合同生效并开放权限"],
+          ["签约超时", "资格自动取消，可改选"],
+          ["未入选", "试稿版权仍归创作者"],
+          ["已完成", "任务验收与结算已经完成"],
+          ["已撤回", "创作者主动撤回申请"],
+        ],
+        stage: [
+          ["未开始", "已排期未制作"],
+          ["制作中", "创作者正在制作"],
+          ["上传中", "文件校验与建版本"],
+          ["待审核", "公司可同步审核"],
+          ["修改中", "不阻断后续制作"],
+          ["已通过", "阶段质量确认"],
+          ["已逾期", "超过合同期限"],
+          ["已取消", "合同终止后关闭"],
+        ],
+        contract: [
+          ["待生成", "已选中未生成合同"],
+          ["待公司签署", "公司签署节点"],
+          ["待创作者签署", "创作者签署节点"],
+          ["待签署", "改选后等待双方线上签署"],
+          ["双方已签署", "剧本权限生效"],
+          ["签约超时", "资格自动取消"],
+          ["合同已终止", "按条款处理"],
+          ["剧本未开放", "正文不返回"],
+          ["剧本权限有效", "在线只读"],
+          ["剧本已过期", "访问期限结束"],
+          ["剧本已收回", "终止或账号冻结"],
+        ],
+        finance: [
+          ["未入账", "尚未最终验收"],
+          ["可提现", "全款已计入余额"],
+          ["提现审核中", "等待公司付款"],
+          ["余额已冻结", "禁止重复提现"],
+          ["链上处理中", "等待区块确认"],
+          ["状态未知", "保留原单并继续查询"],
+          ["已到账", "交易哈希已记录"],
+          ["已永久扣除", "链上成功后从冻结余额结清"],
+          ["付款失败", "链上适配器失败"],
+          ["余额已退回", "自动恢复可提现"],
+        ],
+        onboarding: [
+          ["待审核", "尚不能接单或提交试稿"],
+          ["补充材料", "补齐资料后重新审核"],
+          ["已通过", "允许接单与提交试稿"],
+          ["已拒绝", "当前不具备接单资格"],
+          ["正常", "账号可正常履约"],
+          ["限制接单", "保留账号但禁止新接单"],
+          ["账号冻结", "登录后的业务操作被限制"],
+        ],
+        interface: [
+          ["默认", "数据正常展示"],
+          ["加载中", "骨架反馈"],
+          ["空数据", "说明原因和下一步"],
+          ["操作成功", "状态同步更新"],
+          ["操作失败", "保留输入可重试"],
+          ["无权限", "阻止并记录审计"],
+          ["网络超时", "状态未知不重复执行"],
+          ["重复提交", "幂等返回原结果"],
+        ],
+      };
+
+      const initialState = {
+        surface: "client",
+        clientView: "market",
+        adminPage: "dashboard",
+        adminTaskTab: "workflow",
+        selectedTaskId: "SCRIPT-2026-018",
+        selectedStageId: "s2",
+        stages: structuredClone(initialStages),
+        search: "",
+        typeFilter: "全部",
+        rewardFilter: "全部报酬",
+        starFilter: "全部星级",
+        statusFilter: "全部状态",
+        accountOpen: false,
+        developerOpen: false,
+        contractSigned: true,
+        pendingContractSigned: false,
+        signingTarget: "",
+        selectedCreator: "林知遥",
+        activeTaskId: "",
+        trialSubmittedIds: [],
+        publishDraftSaved: false,
+        publishedDraft: null,
+        taskClosed: false,
+        draftStages: structuredClone(initialStages),
+        draftTitle: "都市情感短剧《逆光而行》",
+        draftPrice: 18600,
+        draftTrialScope: "提交 3–5 场人物关系试稿，不开放完整剧本。",
+        permissions: structuredClone(initialRoles),
+        stageFileReady: false,
+        finalAccepted: false,
+        balance: 6280,
+        frozen: 0,
+        taskAmount: 18600,
+        withdrawal: null,
+        auditCount: 18,
+        mock: {
+          scriptAccess: "有效",
+          upload: "扫描通过",
+          onboarding: "已通过",
+          chain: "成功",
+          permission: "允许",
+          contract: "双方已签署",
+        },
+      };
+
+      const state = structuredClone(initialState);
+      const app = document.getElementById("app");
+      const modal = document.getElementById("modal");
+      const modalContent = document.getElementById("modal-content");
+      const toast = document.getElementById("toast");
+      const developerPanel = document.getElementById("developer-panel");
+      const developerContent = document.getElementById("developer-content");
+      const drawerBackdrop = document.getElementById("drawer-backdrop");
+      let toastTimer;
+
+      const toneMap = {
+        已分配: "info",
+        待选人: "warning",
+        创作中: "violet",
+        制作中: "violet",
+        返修中: "warning",
+        修改中: "warning",
+        已完成: "success",
+        已通过: "success",
+        正常: "success",
+        已入选: "success",
+        失败: "danger",
+        已关闭: "",
+        合同已终止: "danger",
+        付款失败: "danger",
+        申诉中: "danger",
+        争议中: "danger",
+        审核中: "info",
+        待审核: "info",
+        邀请中: "info",
+        申请中: "info",
+        待签约: "violet",
+        待签署: "violet",
+        签约超时: "danger",
+        补充材料: "warning",
+        已拒绝: "danger",
+        限制接单: "warning",
+        账号冻结: "danger",
+        可提现: "success",
+        提现审核中: "warning",
+        余额已冻结: "warning",
+        链上处理中: "info",
+        状态未知: "warning",
+        已到账: "success",
+        已永久扣除: "success",
+        余额已退回: "success",
+        双方已签署: "success",
+        试稿已提交: "info",
+        未入选: "",
+        有效: "success",
+        已过期: "warning",
+        已收回: "danger",
+      };
+
+      function money(value) {
+        return Number(value).toLocaleString("zh-CN", {
+          minimumFractionDigits: 0,
+          maximumFractionDigits: 2,
+        });
+      }
+
+      function escapeHtml(value) {
+        return String(value)
+          .replaceAll("&", "&amp;")
+          .replaceAll("<", "&lt;")
+          .replaceAll(">", "&gt;")
+          .replaceAll('"', "&quot;")
+          .replaceAll("'", "&#039;");
+      }
+
+      function taskPoolRecords() {
+        return state.publishedDraft ? [state.publishedDraft, ...originalTasks] : originalTasks;
+      }
+
+      function adminRecords() {
+        return [workflowTask, ...(state.publishedDraft ? [state.publishedDraft] : []), ...originalTasks];
+      }
+
+      function hasPermission(index) {
+        const superAdmin = state.permissions.find(([role]) => role === "超级管理员");
+        return state.mock.permission === "允许" && Boolean(superAdmin?.[index + 1]);
+      }
+
+      function workflowRuntimeStatus() {
+        if (state.taskClosed) return "已关闭";
+        if (state.finalAccepted) return "已完成";
+        if (!state.contractSigned) return state.mock.contract;
+        return "制作中";
+      }
+
+      function badge(label, tone = toneMap[label] || "") {
+        return `<span class="badge ${tone}">${escapeHtml(label)}</span>`;
+      }
+
+      function showToast(title, detail = "", tone = "success") {
+        document.getElementById("toast-title").textContent = title;
+        document.getElementById("toast-detail").textContent = detail;
+        document.querySelector(".toast-icon").textContent = tone === "danger" ? "!" : "✓";
+        toast.inert = false;
+        toast.setAttribute("aria-hidden", "false");
+        toast.classList.add("is-visible");
+        window.clearTimeout(toastTimer);
+        toastTimer = window.setTimeout(hideToast, 3600);
+      }
+
+      function hideToast() {
+        toast.classList.remove("is-visible");
+        toast.inert = true;
+        toast.setAttribute("aria-hidden", "true");
+      }
+
+      function audit() {
+        state.auditCount += 1;
+        document.getElementById("audit-count").textContent = state.auditCount;
+      }
+
+      function render() {
+        document.querySelectorAll("[data-surface]").forEach((button) => {
+          button.classList.toggle("is-active", button.dataset.surface === state.surface);
+          button.setAttribute("aria-pressed", String(button.dataset.surface === state.surface));
+        });
+        app.innerHTML = state.surface === "client" ? renderClient() : renderAdmin();
+        renderDeveloper();
+      }
+
+      function renderClient() {
+        const nav = [
+          ["market", "任务池"],
+          ["applications", "邀请与申请"],
+          ["workbench", "创作工作台"],
+        ];
+        let page = "";
+        if (state.clientView === "applications") page = renderApplications();
+        else if (state.clientView === "workbench") page = renderWorkbench();
+        else if (state.clientView === "account") page = renderAccount();
+        else page = renderMarket();
+
+        return `
+          <section class="client-shell">
+            <div class="client-toolbar">
+              <nav class="client-nav" aria-label="客户端主导航">
+                <span class="nav-orb" aria-hidden="true">◎</span>
+                ${nav
+                  .map(
+                    ([id, label]) => `
+                      <button type="button" data-client-view="${id}" class="${state.clientView === id ? "is-active" : ""}" ${state.clientView === id ? 'aria-current="page"' : ""}>${label}</button>
+                    `,
+                  )
+                  .join("")}
+              </nav>
+              <div class="client-tools">
+                <span class="timezone-chip">Asia/Shanghai</span>
+                <button class="icon-button" type="button" aria-label="通知" data-action="notifications">♧</button>
+                <div class="client-account">
+                  <button class="client-account-button" type="button" data-action="account-menu" aria-expanded="${state.accountOpen}">全</button>
+                  ${
+                    state.accountOpen
+                      ? `
+                        <div class="account-menu">
+                          <div class="account-menu-head">
+                            <span class="avatar">全</span>
+                            <span><strong>全权限演示账号</strong><small style="display:block;color:var(--muted);font-size:8px;margin-top:2px">creator-demo-all · 5 星</small></span>
+                          </div>
+                          <button type="button" data-client-view="account">○ 个人资料与安全</button>
+                          <button type="button" data-client-view="account">☆ 星级履约记录</button>
+                          <button type="button" data-client-view="account">◇ 钱包、余额与提现</button>
+                        </div>
+                      `
+                      : ""
+                  }
+                </div>
+              </div>
+            </div>
+            <main class="client-main page-enter" id="main-content">${page}</main>
+          </section>
+        `;
+      }
+
+      function filteredTasks() {
+        const query = state.search.trim().toLowerCase();
+        return taskPoolRecords().filter((task) => {
+          const queryMatch =
+            !query ||
+            task.title.toLowerCase().includes(query) ||
+            task.summary.toLowerCase().includes(query);
+          const typeMatch = state.typeFilter === "全部" || task.type === state.typeFilter;
+          const statusMatch = state.statusFilter === "全部状态" || task.status === state.statusFilter;
+          const starMatch =
+            state.starFilter === "全部星级" ||
+            (state.starFilter === "0–1 星门槛" && task.stars <= 1) ||
+            (state.starFilter === "2–3 星门槛" && task.stars >= 2 && task.stars <= 3) ||
+            (state.starFilter === "4–5 星门槛" && task.stars >= 4);
+          const rewardMatch =
+            state.rewardFilter === "全部报酬" ||
+            (state.rewardFilter === "500 USDC 以下" && task.reward < 500) ||
+            (state.rewardFilter === "500–1000 USDC" && task.reward >= 500 && task.reward <= 1000) ||
+            (state.rewardFilter === "1000 USDC 以上" && task.reward > 1000);
+          return queryMatch && typeMatch && statusMatch && starMatch && rewardMatch;
+        });
+      }
+
+      function renderMarket() {
+        const tasks = filteredTasks();
+        return `
+          <div class="page-heading">
+            <div>
+              <div class="eyebrow">Discover work</div>
+              <h1>任务池</h1>
+              <p>浏览公开摘要，按题材、门槛与交付周期筛选合适任务。完整剧本不会在申请前展示。</p>
+            </div>
+            <span class="rating-chip">◎ 当前 5 星</span>
+          </div>
+
+          <section class="card filters">
+            <input class="field-control" id="task-search" type="search" value="${escapeHtml(state.search)}" placeholder="搜索标题或公开摘要" aria-label="搜索任务" />
+            <select class="field-control" data-filter="type" aria-label="任务类型">
+              ${["全部", "原创题材", "剧本二创"].map((value) => `<option ${state.typeFilter === value ? "selected" : ""}>${value}</option>`).join("")}
+            </select>
+            <select class="field-control" data-filter="reward" aria-label="报酬">
+              ${["全部报酬", "500 USDC 以下", "500–1000 USDC", "1000 USDC 以上"].map((value) => `<option ${state.rewardFilter === value ? "selected" : ""}>${value}</option>`).join("")}
+            </select>
+            <select class="field-control" data-filter="star" aria-label="星级门槛">
+              ${["全部星级", "0–1 星门槛", "2–3 星门槛", "4–5 星门槛"].map((value) => `<option ${state.starFilter === value ? "selected" : ""}>${value}</option>`).join("")}
+            </select>
+            <select class="field-control" data-filter="status" aria-label="状态">
+              ${["全部状态", "已分配", "待选人", "创作中", "返修中", "已完成", "失败", "申诉中", "审核中", "邀请中", "申请中"].map((value) => `<option ${state.statusFilter === value ? "selected" : ""}>${value}</option>`).join("")}
+            </select>
+          </section>
+
+          <div class="results-meta">
+            <span>找到 <strong>${tasks.length}</strong> 个任务</span>
+            <span>时间按 Asia/Shanghai 显示</span>
+          </div>
+
+          ${
+            tasks.length
+              ? `<div class="task-grid">${tasks.map(renderTaskCard).join("")}</div>`
+              : `<section class="card empty-state"><div><span class="empty-symbol">搜</span><h3>没有匹配任务</h3><p>尝试修改搜索词或筛选条件。完整公开任务重新出现后，可查看详情并提交试稿。</p></div></section>`
+          }
+        `;
+      }
+
+      function renderTaskCard(task) {
+        const submitted = state.trialSubmittedIds.includes(task.id);
+        const applicantCount = task.applicants + (submitted ? 1 : 0);
+        return `
+          <article class="task-card">
+            <div class="task-card-top">
+              <div class="chip-row">${badge(task.type, "info")}${badge(task.status)}${submitted ? badge("试稿已提交") : ""}</div>
+              <span class="star-label">${task.stars} 星起</span>
+            </div>
+            <h2>${task.title}</h2>
+            <p class="summary">${task.summary}</p>
+            <div class="task-card-info">
+              <div class="reward"><small>任务报酬</small><strong>${money(task.reward)} USDC</strong></div>
+              <div class="task-dates">${applicantCount} 人申请<br />${task.applyAt} 申请截止<br />${task.deliverAt} 交付</div>
+            </div>
+            <div class="task-card-actions">
+              <button class="button button-secondary button-block" type="button" data-task-detail="${task.id}">查看详情　›</button>
+              ${task.status === "申请中" ? "" : `<p class="unavailable">暂不可申请：任务当前不接受公开申请</p>`}
+            </div>
+          </article>
+        `;
+      }
+
+      function renderApplications() {
+        const pendingCount =
+          (state.pendingContractSigned ? 0 : 1) +
+          (!state.contractSigned && state.selectedCreator && !state.taskClosed && state.mock.contract !== "签约超时" ? 1 : 0);
+        const submittedRows = taskPoolRecords()
+          .filter((task) => state.trialSubmittedIds.includes(task.id))
+          .map((task) => [task.title, "试稿审核中", "刚刚", "已接受公开价格，等待公司审核"]);
+        const applicationRows = [...submittedRows, ...clientApplications];
+        return `
+          <div class="page-heading">
+            <div>
+              <div class="eyebrow">Invitations & applications</div>
+              <h1>邀请与申请</h1>
+              <p>查看试稿结果、唯一入选状态和线上签约进度。未入选试稿版权始终归创作者。</p>
+            </div>
+            <span class="rating-chip">${applicationRows.length} 条记录</span>
+          </div>
+          <section class="card">
+            <div class="panel-header"><div><h2>申请进度</h2><p>选中即代表接受发布时公开的价格，签约完成后开放完整剧本</p></div>${badge(`${pendingCount} 个待签约`, pendingCount ? "violet" : "success")}</div>
+            <div class="data-table-wrap">
+              <table>
+                <thead><tr><th>任务</th><th>当前状态</th><th>提交时间</th><th>结果说明</th><th>操作</th></tr></thead>
+                <tbody>
+                  ${applicationRows
+                    .map(
+                      ([title, status, time, detail]) => {
+                        const isPendingContract = title === "职场剧《第七码头》";
+                        const isWorkflowContract = title === "都市情感短剧《逆光而行》";
+                        let liveStatus = isPendingContract && state.pendingContractSigned ? "双方已签署" : status;
+                        let liveDetail = isPendingContract && state.pendingContractSigned ? "签约完成，剧本权限已开放" : detail;
+                        if (isWorkflowContract) {
+                          liveStatus = state.taskClosed
+                            ? "已关闭"
+                            : state.contractSigned
+                              ? "双方已签署"
+                              : state.mock.contract === "签约超时"
+                                ? "签约超时"
+                                : state.selectedCreator
+                                  ? "待签约"
+                                  : "未入选";
+                          liveDetail = state.taskClosed
+                            ? "公司已按超时规则关闭任务"
+                            : state.contractSigned
+                              ? "合同已签署，完整剧本权限有效"
+                              : state.mock.contract === "签约超时"
+                                ? "原资格已取消，等待公司改选或关闭"
+                                : state.selectedCreator
+                                  ? `${state.selectedCreator} 已入选，等待线上签署`
+                                  : "当前没有有效入选人";
+                        }
+                        return `
+                        <tr>
+                          <td><strong>${title}</strong></td>
+                          <td>${badge(liveStatus)}</td>
+                          <td>${time}</td>
+                          <td>${liveDetail}</td>
+                          <td>
+                            ${
+                              liveStatus === "待签约"
+                                ? `<button class="button button-primary" style="min-height:34px" type="button" data-action="${isWorkflowContract ? "sign-workflow-contract" : "sign-contract"}">线上签约</button>`
+                                : `<button class="button button-secondary" style="min-height:34px" type="button" data-action="application-detail">查看记录</button>`
+                            }
+                          </td>
+                        </tr>
+                      `;
+                      },
+                    )
+                    .join("")}
+                </tbody>
+              </table>
+            </div>
+          </section>
+          <section class="card" style="margin-top:14px">
+            <div class="panel-header"><div><h2>关键规则</h2><p>原有任务信息保持不变，新增签约和版权边界</p></div></div>
+            <div class="status-catalog">
+              ${[
+                ["试稿审核中", "公司尚未形成最终选择"],
+                ["已入选", "单个任务只能选中一人"],
+                ["待签约", "完整剧本仍不可访问"],
+                ["签约超时", "自动取消资格，可改选"],
+                ["未入选", "试稿版权仍归创作者"],
+                ["双方已签署", "完整剧本在线权限生效"],
+              ]
+                .map(([label, detail]) => `<article class="status-sample">${badge(label)}<h4>${label}</h4><p>${detail}</p></article>`)
+                .join("")}
+            </div>
+          </section>
+        `;
+      }
+
+      function workflowSteps() {
+        const passed = state.stages.filter((stage) => stage.status === "已通过").length;
+        return [
+          ["试稿通过", "唯一创作者"],
+          ["线上签约", state.contractSigned ? "双方已签署" : "等待签署"],
+          ["剧本授权", state.contractSigned ? (state.mock.scriptAccess === "有效" ? "在线只读" : state.mock.scriptAccess) : "未开放"],
+          ["阶段制作", `${passed}/${state.stages.length} 通过`],
+          ["最终验收", state.finalAccepted ? "已完成" : "等待全部通过"],
+          ["任务结算", state.finalAccepted ? "全款已入账" : "尚未入账"],
+        ];
+      }
+
+      function workflowStepClass(index) {
+        const allPassed = state.stages.every((stage) => stage.status === "已通过");
+        const milestones = [
+          true,
+          state.contractSigned,
+          state.contractSigned && state.mock.scriptAccess === "有效",
+          allPassed,
+          state.finalAccepted,
+          state.finalAccepted,
+        ];
+        if (milestones[index]) return "done";
+        return index === milestones.findIndex((complete) => !complete) ? "current" : "";
+      }
+
+      function renderWorkbench() {
+        const selected = state.stages.find((stage) => stage.id === state.selectedStageId);
+        const passed = state.stages.filter((stage) => stage.status === "已通过").length;
+        const canRead = state.contractSigned && state.mock.scriptAccess === "有效";
+        return `
+          <div class="page-heading">
+            <div>
+              <div class="eyebrow">Creative workspace</div>
+              <h1>创作工作台</h1>
+              <p>项目、合同、受控剧本、阶段提交与审核记录在同一工作台连续展示。</p>
+            </div>
+            ${badge(canRead ? "剧本权限有效" : `剧本${state.mock.scriptAccess}`, canRead ? "success" : "danger")}
+          </div>
+
+          <div class="workspace">
+            <aside class="card project-list">
+              <div class="panel-header"><div><h2>我的项目</h2><p>3 个进行中项目</p></div></div>
+              <button class="project-item is-active" type="button"><strong>《逆光而行》</strong><small>制作中 · ${passed}/6 阶段通过</small></button>
+              <button class="project-item" type="button" data-action="project-placeholder"><strong>《第二间办公室》</strong><small>试稿审核中</small></button>
+              <button class="project-item" type="button" data-action="project-placeholder"><strong>《第七码头》</strong><small>待签约</small></button>
+            </aside>
+
+            <section class="workspace-main">
+              <article class="card project-summary">
+                <div class="project-summary-top">
+                  <div>
+                    <div class="chip-row">${badge("剧本创作", "info")}${badge(workflowRuntimeStatus())}</div>
+                    <h2>都市情感短剧《逆光而行》</h2>
+                    <p>唯一入选创作者：${state.selectedCreator || "待选定"} · 合同 YT-C-2026-018 ${state.contractSigned ? "已签署" : "待签署"}</p>
+                  </div>
+                  <div class="project-price"><small>任务公开总价</small><strong>${money(state.taskAmount)} USDC</strong></div>
+                </div>
+                <div class="timeline-bar">
+                  ${workflowSteps()
+                    .map(
+                      ([label, detail], index) => `
+                        <div class="timeline-step ${workflowStepClass(index)}">
+                          <strong>${label}</strong><small>${detail}</small>
+                        </div>
+                      `,
+                    )
+                    .join("")}
+                </div>
+              </article>
+
+              <article class="card" style="margin-top:14px">
+                <div class="panel-header">
+                  <div><h2>制作阶段</h2><p>审核通过或驳回均不影响后续阶段继续制作</p></div>
+                  ${badge("并行审核", "info")}
+                </div>
+                <div class="parallel-note"><span class="note-symbol">↔</span><span><strong>并行规则：</strong>提交当前阶段后可继续下一阶段。被驳回阶段必须修改并最终通过，但不会锁住后续制作。</span></div>
+                <div class="stage-list">${state.stages.map(renderStageCard).join("")}</div>
+              </article>
+            </section>
+
+            <aside class="workspace-side">
+              <article class="card">
+                <div class="panel-header"><div><h2>当前阶段</h2><p>交付要求与版本</p></div>${badge(selected.status)}</div>
+                <div class="detail-body">
+                  <h3>${selected.name}</h3>
+                  <p>${selected.scope}</p>
+                  <dl class="detail-list">
+                    <div class="detail-row"><dt>截止时间</dt><dd>${selected.deadline}</dd></div>
+                    <div class="detail-row"><dt>验收标准</dt><dd>${selected.criteria}</dd></div>
+                    <div class="detail-row"><dt>最新版本</dt><dd>${selected.versions ? `V${selected.versions}` : "尚未提交"}</dd></div>
+                    <div class="detail-row"><dt>修改次数</dt><dd>${selected.revisions} / ${selected.maxRevisions}</dd></div>
+                  </dl>
+                  <div class="review-note">${selected.note}</div>
+                  <button class="button button-primary button-block" style="margin-top:14px" type="button" data-action="submit-stage" ${selected.status === "已通过" || !state.contractSigned ? "disabled" : ""}>${!state.contractSigned ? "签约后可提交" : selected.status === "修改中" ? "提交修改版本" : "提交阶段成果"}</button>
+                </div>
+              </article>
+
+              <article class="card secure-card">
+                <h3>完整剧本在线阅读器</h3>
+                <p>${canRead ? "合同已签署，仅允许在线查看并记录访问追踪码。" : "当前权限不满足，页面不会返回任何剧本正文。"}</p>
+                <button class="button button-soft button-block" style="margin-top:12px" type="button" data-action="read-script">${canRead ? "打开剧本" : "验证访问权限"}</button>
+              </article>
+
+              <article class="card secure-card">
+                <h3>最终结算</h3>
+                <p>阶段审核不单独产生收入。全部阶段通过且公司最终验收后，全款一次性进入可提现余额。</p>
+              </article>
+            </aside>
+          </div>
+        `;
+      }
+
+      function renderStageCard(stage, index) {
+        return `
+          <button class="stage-card ${state.selectedStageId === stage.id ? "is-active" : ""}" type="button" data-stage="${stage.id}">
+            <span class="stage-index">${String(index + 1).padStart(2, "0")}</span>
+            <span class="stage-copy"><strong>${stage.name}</strong><small>${stage.scope}</small></span>
+            <span class="stage-date">${stage.deadline}</span>
+            ${badge(stage.status)}
+            <span aria-hidden="true">›</span>
+          </button>
+        `;
+      }
+
+      function renderAccount() {
+        const withdrawal = state.withdrawal;
+        const hasOpenWithdrawal = withdrawal && ["提现审核中", "链上处理中", "状态未知"].includes(withdrawal.status);
+        return `
+          <div class="page-heading">
+            <div>
+              <div class="eyebrow">Personal center</div>
+              <h1>个人中心</h1>
+              <p>管理个人资料、账号安全与钱包资产，快速查看当前账户的关键状态。</p>
+            </div>
+            ${badge("账号正常", "success")}
+          </div>
+          <div class="account-grid">
+            <section class="card balance-card">
+              <small>可提现余额</small>
+              <div class="balance-value">${money(state.balance)} USDC</div>
+              <div class="balance-split">
+                <span><small>链上处理中</small><strong>${money(state.frozen)} USDC</strong></span>
+                <span><small>网络手续费</small><strong>公司承担</strong></span>
+              </div>
+              <button class="button button-primary" style="margin-top:22px;background:white;color:var(--green-900);border-color:white" type="button" data-action="withdraw" ${state.balance <= 0 || hasOpenWithdrawal ? "disabled" : ""}>${hasOpenWithdrawal ? "存在未决提现" : "申请提现"}</button>
+            </section>
+            <section class="card wallet-card">
+              <div class="panel-header" style="margin:-22px -22px 0"><div><h2>收款钱包</h2><p>个人外部钱包，平台不托管私钥</p></div>${badge("已验证", "success")}</div>
+              <div class="wallet-address">0x91A8e2F0B63c••••••••••••••••7C2F</div>
+              <dl class="detail-list">
+                <div class="detail-row"><dt>固定网络</dt><dd>单一公链 · 待配置</dd></div>
+                <div class="detail-row"><dt>固定资产</dt><dd>单一稳定币 · 待配置</dd></div>
+                <div class="detail-row"><dt>地址变更</dt><dd>二次确认与审计</dd></div>
+              </dl>
+              ${withdrawal ? `<div class="review-note">最新申请：${money(withdrawal.amount)} USDC · ${withdrawal.status} · ${withdrawal.fundState || "余额已冻结"}${withdrawal.hash ? ` · ${withdrawal.hash}` : ""}</div>` : ""}
+            </section>
+          </div>
+          <section class="card" style="margin-top:14px">
+            <div class="panel-header"><div><h2>资产状态</h2><p>完整覆盖余额冻结、链上处理中、到账和失败退回</p></div></div>
+            <div class="status-catalog">
+              ${statusCatalog.finance.map(([label, detail]) => `<article class="status-sample">${badge(label)}<h4>${label}</h4><p>${detail}</p></article>`).join("")}
+            </div>
+          </section>
+        `;
+      }
+
+      const adminNavigation = [
+        ["dashboard", "总", "运营看板", "全局效率与风险"],
+        ["tasks", "任", "任务管理", "创建、分配与内容审核"],
+        ["users", "用", "用户与星级", "入驻审核、履约档案与审批"],
+        ["settlement", "账", "结算中心", "提现复核与模拟链上"],
+        ["risk", "风", "风控与合规", "KYC、钱包与访问异常"],
+        ["permissions", "权", "权限与审计", "矩阵、事件与证据"],
+      ];
+
+      function renderAdmin() {
+        const meta = adminNavigation.find(([id]) => id === state.adminPage) || adminNavigation[0];
+        let page = "";
+        if (state.adminPage === "tasks") page = renderAdminTasks();
+        else if (state.adminPage === "users") page = renderAdminUsers();
+        else if (state.adminPage === "settlement") page = renderAdminSettlement();
+        else if (state.adminPage === "risk") page = renderAdminRisk();
+        else if (state.adminPage === "permissions") page = renderAdminPermissions();
+        else page = renderDashboard();
+
+        return `
+          <section class="admin-shell">
+            <aside class="admin-sidebar">
+              <div class="admin-brand">
+                <span class="admin-brand-mark">集</span>
+                <span><strong>集光任务</strong><small>OPERATIONS</small></span>
+              </div>
+              <div class="admin-mock"><strong>● LOCAL MOCK ENV</strong><small>无真实资金、KYC 或站外通知</small></div>
+              <nav class="admin-nav" aria-label="管理端主导航">
+                ${adminNavigation
+                  .map(
+                    ([id, icon, label, helper]) => `
+                      <button type="button" data-admin-page="${id}" class="${state.adminPage === id ? "is-active" : ""}" ${state.adminPage === id ? 'aria-current="page"' : ""}>
+                        <span class="admin-nav-icon">${icon}</span>
+                        <span><strong>${label}</strong><small>${helper}</small></span>
+                      </button>
+                    `,
+                  )
+                  .join("")}
+              </nav>
+              <div class="admin-profile">
+                <div class="admin-profile-inner"><span class="avatar">超</span><span><strong>超级管理员</strong><small>DEMO-ROLE · 权限演示</small></span></div>
+              </div>
+            </aside>
+            <div class="admin-main">
+              <header class="admin-topbar">
+                <div><div class="admin-crumb">管理端　/　${meta[2]}</div><h2>${meta[3]}</h2></div>
+                <span class="timezone-chip">Asia/Shanghai</span>
+                <button class="icon-button" type="button" data-action="notifications" aria-label="通知">♧</button>
+              </header>
+              <main class="admin-content page-enter" id="main-content">${page}</main>
+            </div>
+          </section>
+        `;
+      }
+
+      function renderDashboard() {
+        const inProgress = taskPoolRecords().filter((task) => ["创作中", "返修中", "审核中"].includes(task.status)).length;
+        const pending = taskPoolRecords().filter((task) => ["待选人", "邀请中", "申请中"].includes(task.status)).length;
+        return `
+          <div class="admin-page-title">
+            <div><h1>运营看板</h1><p>聚焦任务规模、制作与审核进度、结算金额和履约质量。所有数值均为本地 Mock 数据。</p></div>
+            <button class="button button-primary" type="button" data-action="create-task">＋ 发布任务</button>
+          </div>
+          <div class="metric-grid">
+            ${metric("已发布任务", String(taskPoolRecords().length), state.publishedDraft ? "原始 10 条 + 1 条本次发布" : "覆盖全部原任务状态")}
+            ${metric("制作进行中", String(inProgress), "阶段制作与审核并行")}
+            ${metric("待选与待签", String(pending + 1), "包含唯一入选和签约超时")}
+            ${metric("待结算金额", "18,600 USDC", "最终验收后一次性入账")}
+          </div>
+          <div class="dashboard-grid">
+            <section class="card">
+              <div class="panel-header"><div><h2>原始任务状态总览</h2><p>原端口 10 条任务数据保持完整；新发布任务可在任务池与任务管理查看</p></div>${badge("原始 10 个任务", "info")}</div>
+              <div class="data-table-wrap">${renderAdminTaskTable(originalTasks)}</div>
+            </section>
+            <aside class="card">
+              <div class="panel-header"><div><h2>待办与风险</h2><p>需要人工关注的节点</p></div>${badge("5", "warning")}</div>
+              <div class="side-list">
+                <div class="alert-row"><strong>3 份试稿待审核</strong><small>海外华人餐桌故事视觉海报</small></div>
+                <div class="alert-row"><strong>1 份合同即将超时</strong><small>职场剧《第七码头》 · 剩余 18 小时</small></div>
+                <div class="alert-row"><strong>2 个阶段待审核</strong><small>审核不阻断创作者后续制作</small></div>
+                <div class="alert-row"><strong>1 笔链上付款待处理</strong><small>公司承担网络手续费</small></div>
+                <div class="alert-row"><strong>1 个争议协商中</strong><small>平台不裁定；失败后按合同终止并转外部仲裁或诉讼</small></div>
+              </div>
+            </aside>
+          </div>
+          <section class="card" style="margin-top:14px">
+            <div class="panel-header"><div><h2>全流程状态覆盖</h2><p>任务、试稿、准入、阶段、合同、剧本权限、余额与界面异常均包含</p></div>${badge("60+ 状态", "success")}</div>
+            <div class="operation-tabs">
+              ${Object.keys(statusCatalog).map((key, index) => `<button type="button" data-status-group="${key}" class="${index === 0 ? "is-active" : ""}">${({ task: "任务", application: "试稿与申请", stage: "阶段", contract: "合同与权限", finance: "结算", onboarding: "准入与账号", interface: "界面异常" })[key]}</button>`).join("")}
+            </div>
+            <div class="status-catalog" id="status-catalog">${renderStatusGroup("task")}</div>
+          </section>
+        `;
+      }
+
+      function metric(label, value, detail) {
+        return `<article class="card metric-card"><small>${label}</small><strong>${value}</strong><p>${detail}</p></article>`;
+      }
+
+      function renderAdminTaskTable(tasks) {
+        return `
+          <table>
+            <thead><tr><th>任务</th><th>类型</th><th>状态</th><th>报酬</th><th>申请人数</th><th>操作</th></tr></thead>
+            <tbody>
+              ${tasks
+                .map(
+                  (task) => `
+                    <tr>
+                      <td><strong>${task.title}</strong><br /><small>${task.id}</small></td>
+                      <td>${task.type}</td>
+                      <td>${badge(task.status)}</td>
+                      <td>${money(task.reward)} USDC</td>
+                      <td>${task.applicants}</td>
+                      <td><button class="button button-secondary" style="min-height:33px" type="button" data-admin-task="${task.id}">进入任务</button></td>
+                    </tr>
+                  `,
+                )
+                .join("")}
+            </tbody>
+          </table>
+        `;
+      }
+
+      function renderStatusGroup(key) {
+        return statusCatalog[key]
+          .map(([label, detail]) => `<article class="status-sample">${badge(label)}<h4>${label}</h4><p>${detail}</p></article>`)
+          .join("");
+      }
+
+      function renderAdminTasks() {
+        const selectedTask = adminRecords().find((task) => task.id === state.selectedTaskId) || workflowTask;
+        const selected = state.stages.find((stage) => stage.id === state.selectedStageId);
+        const allPassed = state.stages.every((stage) => stage.status === "已通过");
+        const isWorkflowTask = selectedTask.id === workflowTask.id;
+        const tabs = isWorkflowTask
+          ? [
+              ["workflow", "流程总览"],
+              ["trials", "试稿筛选"],
+              ["contract", "线上合同"],
+              ["stages", "阶段审核"],
+              ["final", "最终验收"],
+            ]
+          : [["workflow", "任务详情"]];
+        return `
+          <div class="admin-page-title">
+            <div><h1>任务管理</h1><p>保留原有创建、分配与内容审核结构，并加入试稿、签约、阶段并行和一次性结算。</p></div>
+            <button class="button button-primary" type="button" data-action="create-task">＋ 创建任务</button>
+          </div>
+          <div class="task-admin-grid">
+            <aside class="card admin-task-list">
+              <div class="panel-header"><div><h2>任务列表</h2><p>${adminRecords().length} 条 · 原始 10 条完整保留</p></div></div>
+              ${adminRecords().map((task) => `<button class="admin-task-item ${selectedTask.id === task.id ? "is-active" : ""}" type="button" data-admin-task="${task.id}"><strong>${task.title}</strong><small>${task.id} · ${task.status} · ${money(task.reward)} USDC</small></button>`).join("")}
+            </aside>
+            <section class="card task-operations">
+              <div class="panel-header">
+                <div><h2>${selectedTask.title}</h2><p>${selectedTask.id} · ${selectedTask.summary}</p></div>
+                ${badge(selectedTask.id === workflowTask.id ? workflowRuntimeStatus() : selectedTask.status)}
+              </div>
+              <div class="operation-tabs">
+                ${tabs.map(([id, label]) => `<button type="button" data-admin-task-tab="${id}" class="${state.adminTaskTab === id ? "is-active" : ""}">${label}</button>`).join("")}
+              </div>
+              <div class="operation-body">${renderAdminTaskOperation(state.adminTaskTab, selectedTask, selected, allPassed)}</div>
+            </section>
+          </div>
+        `;
+      }
+
+      function renderAdminTaskOperation(tab, selectedTask, selectedStage, allPassed) {
+        if (selectedTask.id === state.publishedDraft?.id) {
+          return `
+            <section class="card" style="box-shadow:none">
+              <div class="project-summary-top">
+                <div><div class="chip-row">${badge("本次新发布", "success")}${badge(selectedTask.status)}</div><h2>${selectedTask.title}</h2><p>${selectedTask.summary}</p></div>
+                <div class="project-price"><small>公开总价</small><strong>${money(selectedTask.reward)} USDC</strong></div>
+              </div>
+              <div class="metric-grid" style="margin-top:18px">
+                ${metric("阶段数量", String(state.draftStages.length), "发布时已经固化")}
+                ${metric("当前申请", String(selectedTask.applicants + (state.trialSubmittedIds.includes(selectedTask.id) ? 1 : 0)), "等待公司审核试稿")}
+                ${metric("申请截止", selectedTask.applyAt, "Asia/Shanghai")}
+                ${metric("最终交付", selectedTask.deliverAt, "以阶段模板为准")}
+              </div>
+              <div class="parallel-note"><span class="note-symbol">新</span><span>该任务由本页“创建任务”交互生成，已同步进入客户端任务池；原端口的 10 条任务数据未被覆盖或改写。</span></div>
+            </section>
+          `;
+        }
+        if (selectedTask.id !== workflowTask.id) {
+          return `
+            <section class="card" style="box-shadow:none">
+              <div class="project-summary-top">
+                <div><div class="chip-row">${badge(selectedTask.type, "info")}${badge(selectedTask.status)}</div><h2>${selectedTask.title}</h2><p>${selectedTask.summary}</p></div>
+                <div class="project-price"><small>原任务报酬</small><strong>${money(selectedTask.reward)} USDC</strong></div>
+              </div>
+              <div class="metric-grid" style="margin-top:18px">
+                ${metric("申请人数", String(selectedTask.applicants), "保持原项目数据")}
+                ${metric("星级门槛", `${selectedTask.stars} 星`, "保持原项目规则")}
+                ${metric("申请截止", selectedTask.applyAt, "Asia/Shanghai")}
+                ${metric("交付时间", selectedTask.deliverAt, "Asia/Shanghai")}
+              </div>
+              <div class="parallel-note"><span class="note-symbol">原</span><span>此条目完整保留原端口中的内容与状态；新增试稿—签约—阶段制作—结算交互集中在列表顶部《逆光而行》流程样例中。</span></div>
+            </section>
+          `;
+        }
+        if (tab === "trials") {
+          const trials = [
+            ["林知遥", "5 星", "人物节奏自然，格式完整"],
+            ["陈默", "4 星", "人物完成度高，节奏略慢"],
+            ["许嘉言", "3 星", "对白突出，结构需调整"],
+          ];
+          return `
+            <div class="parallel-note" style="margin:0 0 14px"><span class="note-symbol">1</span><span>每个任务只能最终选中一位创作者。价格在发布时公开，提交试稿即表示接受。</span></div>
+            <div class="data-table-wrap"><table>
+              <thead><tr><th>创作者</th><th>星级</th><th>审核摘要</th><th>结果</th><th>操作</th></tr></thead>
+              <tbody>${trials
+                .map(([name, stars, summary]) => {
+                  const selected = state.selectedCreator === name;
+                  const canReselect = state.mock.contract === "签约超时";
+                  return `<tr>
+                    <td><div class="inline-user"><span class="avatar">${name[0]}</span><strong>${name}</strong></div></td>
+                    <td>${stars}</td>
+                    <td>${summary}</td>
+                    <td>${badge(selected ? "已入选" : "未入选")}</td>
+                    <td>
+                      <div class="button-row">
+                        <button class="button button-secondary" style="min-height:33px" type="button" data-action="trial-preview">查看试稿</button>
+                        <button class="button ${selected ? "button-soft" : "button-primary"}" style="min-height:33px" type="button" data-select-creator="${name}" ${selected || (!canReselect && state.selectedCreator) ? "disabled" : ""}>${selected ? "当前唯一入选" : canReselect ? "改选此人" : "选中此人"}</button>
+                      </div>
+                    </td>
+                  </tr>`;
+                })
+                .join("")}</tbody>
+            </table></div>
+            ${state.mock.contract === "签约超时" ? `<div class="parallel-note"><span class="note-symbol">!</span><span>原入选资格已因签约超时取消，可从原试稿中重新选中一人；改选后合同回到待签署。</span></div>` : ""}
+          `;
+        }
+        if (tab === "contract") {
+          return `
+            <div class="split-grid">
+              <section class="card" style="box-shadow:none">
+                <div class="panel-header"><div><h2>合同 YT-C-2026-018</h2><p>线上签署 · 任务价格与阶段规则写入合同</p></div>${badge(state.mock.contract, state.contractSigned ? "success" : state.mock.contract === "签约超时" ? "danger" : "warning")}</div>
+                <div class="detail-body">
+                  <dl class="detail-list">
+                    <div class="detail-row"><dt>任务总额</dt><dd>${money(state.taskAmount)} USDC</dd></div>
+                    <div class="detail-row"><dt>制作阶段</dt><dd>6 个阶段，可并行审核</dd></div>
+                    <div class="detail-row"><dt>剧本访问</dt><dd>签署后在线只读</dd></div>
+                    <div class="detail-row"><dt>结算规则</dt><dd>最终验收后全款入账</dd></div>
+                    <div class="detail-row"><dt>争议处理</dt><dd>双方自行协商；协商失败按合同终止，并由外部仲裁或诉讼处理</dd></div>
+                  </dl>
+                </div>
+              </section>
+              <aside class="card secure-card">
+                <h3>签约超时处理</h3>
+                <p>到期前提醒，逾期自动取消资格。公司可从原试稿中改选一人或关闭任务。</p>
+                ${state.mock.contract === "签约超时" ? `<button class="button button-danger button-block" style="margin-top:12px" type="button" data-action="close-task">关闭任务</button>` : state.taskClosed ? `<div class="review-note">任务已经关闭，合同与剧本权限均已收回。</div>` : ""}
+              </aside>
+            </div>
+          `;
+        }
+        if (tab === "stages") {
+          return `
+            <div class="split-grid">
+              <section class="card" style="box-shadow:none">
+                <div class="panel-header"><div><h2>制作阶段</h2><p>审核结果不阻断后续任何阶段</p></div>${badge("并行审核", "info")}</div>
+                <div class="stage-list">${state.stages.map(renderStageCard).join("")}</div>
+              </section>
+              <aside class="card">
+                <div class="panel-header"><div><h2>阶段审核</h2><p>当前：${selectedStage.name}</p></div>${badge(selectedStage.status)}</div>
+                <div class="detail-body">
+                   <h3>${selectedStage.scope}</h3>
+                   <dl class="detail-list"><div class="detail-row"><dt>验收标准</dt><dd>${selectedStage.criteria}</dd></div><div class="detail-row"><dt>最大修改</dt><dd>${selectedStage.maxRevisions} 次</dd></div></dl>
+                   <div class="review-note">${selectedStage.note}</div>
+                  <div class="button-row">
+                    <button class="button button-danger" type="button" data-action="reject-stage" ${selectedStage.status !== "待审核" || selectedStage.revisions >= selectedStage.maxRevisions ? "disabled" : ""}>${selectedStage.revisions >= selectedStage.maxRevisions ? "已达修改上限" : "驳回修改"}</button>
+                    <button class="button button-primary" type="button" data-action="approve-stage" ${selectedStage.status !== "待审核" ? "disabled" : ""}>审核通过</button>
+                  </div>
+                </div>
+              </aside>
+            </div>
+          `;
+        }
+        if (tab === "final") {
+          return `
+            <section class="card" style="box-shadow:none">
+              <div class="panel-header"><div><h2>最终验收</h2><p>全部阶段通过后才允许操作，一次性生成全额结算</p></div>${badge(state.finalAccepted ? "已完成" : allPassed ? "可验收" : "未就绪", state.finalAccepted || allPassed ? "success" : "warning")}</div>
+              <div class="detail-body">
+                <div class="metric-grid">
+                  ${metric("阶段通过", `${state.stages.filter((stage) => stage.status === "已通过").length} / ${state.stages.length}`, "全部通过后开放")}
+                  ${metric("任务总额", `${money(state.taskAmount)} USDC`, "不按阶段结算")}
+                  ${metric("版权转移", "结算后", "按合同约定范围")}
+                  ${metric("提现方式", "链上", "公司承担手续费")}
+                </div>
+                <button class="button button-primary" style="margin-top:16px" type="button" data-action="final-accept" ${!allPassed || !state.contractSigned || state.finalAccepted ? "disabled" : ""}>${state.finalAccepted ? "已完成最终验收" : "确认最终验收"}</button>
+              </div>
+            </section>
+          `;
+        }
+        return `
+          <section class="card" style="box-shadow:none">
+            <div class="project-summary-top">
+              <div><div class="chip-row">${badge(selectedTask.type, "info")}${badge(workflowRuntimeStatus())}</div><h2>${selectedTask.title}</h2><p>唯一入选创作者：${state.selectedCreator || "待选定"} · 完整剧本仅在线查看</p></div>
+              <div class="project-price"><small>公开总价</small><strong>${money(state.taskAmount)} USDC</strong></div>
+            </div>
+            <div class="timeline-bar">${workflowSteps().map(([label, detail], index) => `<div class="timeline-step ${workflowStepClass(index)}"><strong>${label}</strong><small>${detail}</small></div>`).join("")}</div>
+            <div class="parallel-note"><span class="note-symbol">↔</span><span>创作者可继续制作后续阶段，公司同步审核已提交内容；阶段驳回只要求该阶段修改，不阻断后续流程。</span></div>
+          </section>
+          <section class="card" style="box-shadow:none;margin-top:14px">
+            <div class="panel-header">
+              <div><h2>发布阶段模板</h2><p>由公司在发布时配置交付物、截止时间、验收标准和最大修改次数</p></div>
+              <div class="button-row">${state.publishedDraft ? badge("任务已发布", "success") : state.publishDraftSaved ? badge("草稿已保存", "success") : ""}<button class="button button-secondary" type="button" data-action="create-task">编辑发布配置</button></div>
+            </div>
+            <div class="data-table-wrap">
+              <table>
+                <thead><tr><th>阶段</th><th>交付物</th><th>验收标准</th><th>截止时间</th><th>最多修改</th></tr></thead>
+                <tbody>${state.draftStages.map((stage) => `<tr><td><strong>${escapeHtml(stage.name)}</strong></td><td>${escapeHtml(stage.scope)}</td><td>${escapeHtml(stage.criteria)}</td><td>${escapeHtml(stage.deadline)}</td><td>${stage.maxRevisions} 次</td></tr>`).join("")}</tbody>
+              </table>
+            </div>
+          </section>
+        `;
+      }
+
+      function renderAdminUsers() {
+        return `
+          <div class="admin-page-title"><div><h1>用户与星级</h1><p>创作者公开注册后必须通过公司审核，才能接单和提交试稿。</p></div>${badge("7 个状态样例", "info")}</div>
+          <section class="card">
+            <div class="panel-header"><div><h2>新人入驻审核</h2><p>作品、地区、账号状态与审核结论</p></div></div>
+            <div class="data-table-wrap"><table>
+              <thead><tr><th>创作者</th><th>地区</th><th>状态</th><th>作品</th><th>提交时间</th><th>操作</th></tr></thead>
+              <tbody>${onboardingUsers.map(([name, region, status, works, time]) => `<tr><td><div class="inline-user"><span class="avatar">${name[0]}</span><strong>${name}</strong></div></td><td>${region}</td><td>${badge(status)}</td><td>${works}</td><td>${time}</td><td><button class="button button-secondary" style="min-height:33px" type="button" data-action="user-review">查看审核</button></td></tr>`).join("")}</tbody>
+            </table></div>
+          </section>
+        `;
+      }
+
+      function renderAdminSettlement() {
+        const withdrawal = state.withdrawal;
+        const canReconcile = withdrawal && ["提现审核中", "链上处理中", "状态未知"].includes(withdrawal.status);
+        return `
+          <div class="admin-page-title"><div><h1>结算中心</h1><p>通用链上适配器先行，具体链与稳定币待配置。公司承担网络手续费，平台不托管用户私钥。</p></div>${badge("单链 · 单稳定币待配置", "info")}</div>
+          <div class="metric-grid">
+            ${metric("可提现余额", `${money(state.balance)} USDC`, "创作者账户余额")}
+            ${metric("提现审核中", withdrawal?.status === "提现审核中" ? "1 笔" : "0 笔", "相应余额已冻结")}
+            ${metric("链上处理中", `${money(state.frozen)} USDC`, "禁止重复付款")}
+            ${metric("网络手续费", "公司承担", "创作者足额到账")}
+          </div>
+          <section class="card" style="margin-top:14px">
+            <div class="panel-header"><div><h2>提现申请</h2><p>钱包地址仅展示脱敏值；不接受私钥或助记词</p></div>${withdrawal ? badge(withdrawal.status) : badge("暂无待处理")}</div>
+            ${
+              withdrawal
+                ? `
+                  <div class="data-table-wrap"><table>
+                    <thead><tr><th>申请编号</th><th>创作者</th><th>金额</th><th>网络 / 钱包</th><th>申请状态</th><th>资金状态</th><th>交易哈希</th></tr></thead>
+                    <tbody><tr><td>WD-1082</td><td>${state.selectedCreator || "林知遥"}</td><td>${money(withdrawal.amount)} USDC</td><td>待配置 · 0x91A8••••7C2F</td><td>${badge(withdrawal.status)}</td><td>${badge(withdrawal.fundState || "余额已冻结")}</td><td>${withdrawal.hash || "尚未生成"}</td></tr></tbody>
+                  </table></div>
+                  <div style="display:flex;justify-content:flex-end;gap:8px;padding:16px">
+                    <button class="button button-primary" type="button" data-action="process-payment" ${!canReconcile ? "disabled" : ""}>${withdrawal.status === "提现审核中" ? "模拟链上付款" : "查询原交易结果"}</button>
+                  </div>
+                `
+                : `<div class="empty-state"><div><span class="empty-symbol">账</span><h3>暂无提现申请</h3><p>切换到客户端个人中心发起提现，即可演示冻结余额、链上成功、超时、失败和自动退回。</p></div></div>`
+            }
+          </section>
+          <section class="card" style="margin-top:14px"><div class="panel-header"><div><h2>结算状态全景</h2><p>完整恢复路径</p></div></div><div class="status-catalog">${renderStatusGroup("finance")}</div></section>
+        `;
+      }
+
+      function renderAdminRisk() {
+        const events = [
+          ["RISK-2041", "高风险钱包", "林知遥", "提现已自动冻结", "待处理"],
+          ["RISK-2038", "异常剧本访问", "唐棠", "授权过期后再次访问", "已拦截"],
+          ["RISK-2035", "疑似剧本泄密", "周砚", "账号与剧本权限已收回", "调查中"],
+          ["RISK-2029", "地区受限", "陈默", "接单与提现已阻止", "已完成"],
+        ];
+        return `
+          <div class="admin-page-title"><div><h1>风控与合规</h1><p>处置 KYC、钱包、异常访问和疑似泄密事件；页面不展示内部风控阈值。</p></div></div>
+          <div class="metric-grid">
+            ${metric("地区受限", "2", "接单与提现已阻止")}
+            ${metric("高风险钱包", "1", "提现已自动冻结")}
+            ${metric("异常剧本访问", "3", "正文未返回")}
+            ${metric("疑似泄密", "1", "合同与日志留证")}
+          </div>
+          <section class="card" style="margin-top:14px">
+            <div class="panel-header"><div><h2>风险事件</h2><p>高风险操作可追溯</p></div></div>
+            <div class="data-table-wrap"><table><thead><tr><th>事件</th><th>类型</th><th>账号</th><th>系统动作</th><th>状态</th></tr></thead><tbody>${events.map(([id, type, user, action, status]) => `<tr><td>${id}</td><td>${type}</td><td>${user}</td><td>${action}</td><td>${badge(status)}</td></tr>`).join("")}</tbody></table></div>
+          </section>
+        `;
+      }
+
+      function renderAdminPermissions() {
+        return `
+          <div class="admin-page-title"><div><h1>权限与审计</h1><p>角色不写死，由管理员按人员自由配置；同一员工可以拥有多个角色。</p></div><button class="button button-primary" type="button" data-action="save-permissions">保存权限配置</button></div>
+          <section class="card permission-table">
+            <div class="panel-header"><div><h2>权限矩阵</h2><p>发布、选稿、合同、审核、验收与付款独立授权</p></div>${badge("组织级数据范围", "info")}</div>
+            <div class="data-table-wrap"><table>
+              <thead><tr><th>角色</th><th>发布任务</th><th>选中试稿</th><th>合同管理</th><th>阶段审核</th><th>最终验收</th><th>执行付款</th></tr></thead>
+              <tbody>${state.permissions.map(([role, ...checks]) => `<tr><td><strong>${role}</strong></td>${checks.map((checked, index) => `<td><input type="checkbox" data-permission-role="${role}" data-permission-index="${index}" aria-label="${role} 权限 ${index + 1}" ${checked ? "checked" : ""} /></td>`).join("")}</tr>`).join("")}</tbody>
+            </table></div>
+          </section>
+          <section class="card" style="margin-top:14px"><div class="panel-header"><div><h2>最近审计事件</h2><p>操作人、时间、对象、前后值与结果</p></div>${badge(`${state.auditCount} 条`, "success")}</div><div class="side-list"><div class="alert-row"><strong>阶段审核通过 · staff-review-01</strong><small>SCR-2026-018 / 人物与世界观 · 成功</small></div><div class="alert-row"><strong>打开完整剧本 · creator-demo-all</strong><small>Trace 8FK2A · 权限有效</small></div><div class="alert-row"><strong>提现申请 · creator-demo-all</strong><small>幂等键 WD-1082 · 等待处理</small></div></div></section>
+        `;
+      }
+
+      function openModal(type, payload = {}) {
+        modal.classList.toggle("wide", ["task", "script", "create-task"].includes(type));
+        if (type === "task") {
+          const task = taskPoolRecords().find((item) => item.id === payload.id) || originalTasks[0];
+          state.activeTaskId = task.id;
+          const eligible = state.mock.onboarding === "已通过";
+          const submitted = state.trialSubmittedIds.includes(task.id);
+          const applicantCount = task.applicants + (submitted ? 1 : 0);
+          modalContent.innerHTML = `
+            <div class="modal-header"><div><h2 id="modal-title">${task.title}</h2><p>${task.id} · 申请前仅展示公开信息，完整剧本不会返回</p></div><button class="icon-button" type="button" data-action="close-modal" aria-label="关闭弹窗">×</button></div>
+            <div class="modal-body">
+              <div class="chip-row">${badge(task.type, "info")}${badge(task.status)}${badge(`${task.stars} 星起`)}</div>
+              <p style="margin-top:14px;color:var(--ink-soft);font-size:11px;line-height:1.75">${task.summary}</p>
+              <div class="metric-grid" style="margin-top:18px">
+                ${metric("公开报酬", `${money(task.reward)} USDC`, "提交试稿即接受价格")}
+                ${metric("申请人数", String(applicantCount), "最终只选中一人")}
+                ${metric("申请截止", task.applyAt, "Asia/Shanghai")}
+                ${metric("交付时间", task.deliverAt, "阶段计划写入合同")}
+              </div>
+              <div class="parallel-note"><span class="note-symbol">${eligible ? "✓" : "!"}</span><span>当前入驻审核：<strong>${state.mock.onboarding}</strong>。只有“已通过”的创作者可以接单和提交试稿。</span></div>
+              <div class="parallel-note"><span class="note-symbol">版</span><span>未入选试稿版权归创作者，公司不得使用；入选后签署线上合同，签署完成才开放完整剧本在线阅读。</span></div>
+            </div>
+            <div class="modal-footer"><button class="button button-secondary" type="button" data-action="close-modal">关闭</button>${task.status === "申请中" ? `<button class="button button-primary" type="button" data-action="submit-trial" ${!eligible || submitted ? "disabled" : ""}>${submitted ? "试稿已提交" : eligible ? "提交试稿" : "审核通过后可提交"}</button>` : ""}</div>
+          `;
+        }
+        if (type === "create-task") {
+          modalContent.innerHTML = `
+            <div class="modal-header"><div><h2 id="modal-title">创建任务与阶段模板</h2><p>仅公司内部账号可发布；价格在发布时公开，选中后不再议价</p></div><button class="icon-button" type="button" data-action="close-modal" aria-label="关闭弹窗">×</button></div>
+            <div class="modal-body">
+              <div class="split-grid">
+                <div class="form-field"><label for="draft-title">公开任务标题</label><input id="draft-title" value="${escapeHtml(state.draftTitle)}" /></div>
+                <div class="form-field"><label for="draft-price">公开总价（USDC）</label><input id="draft-price" type="number" min="1" value="${state.draftPrice}" /></div>
+              </div>
+              <div class="form-field"><label for="draft-trial">试稿范围</label><textarea id="draft-trial">${escapeHtml(state.draftTrialScope)}</textarea></div>
+              <div class="panel-header" style="margin-top:18px"><div><h2>阶段模板</h2><p>每个阶段均需定义交付物、截止时间、验收标准和最大修改次数</p></div>${badge("6 个阶段", "info")}</div>
+              <div class="data-table-wrap">
+                <table class="template-editor">
+                  <thead><tr><th>阶段名称</th><th>交付物</th><th>验收标准</th><th>截止时间</th><th>修改次数</th></tr></thead>
+                  <tbody>${state.draftStages
+                    .map(
+                      (stage, index) => `<tr>
+                        <td><input data-draft-index="${index}" data-draft-field="name" value="${escapeHtml(stage.name)}" /></td>
+                        <td><textarea data-draft-index="${index}" data-draft-field="scope">${escapeHtml(stage.scope)}</textarea></td>
+                        <td><textarea data-draft-index="${index}" data-draft-field="criteria">${escapeHtml(stage.criteria)}</textarea></td>
+                        <td><input data-draft-index="${index}" data-draft-field="deadline" value="${escapeHtml(stage.deadline)}" /></td>
+                        <td><input data-draft-index="${index}" data-draft-field="maxRevisions" type="number" min="0" max="9" value="${stage.maxRevisions}" /></td>
+                      </tr>`,
+                    )
+                    .join("")}</tbody>
+                </table>
+              </div>
+              <div class="parallel-note"><span class="note-symbol">锁</span><span>任务发布后进入试稿流程；唯一入选人完成线上签约前，完整剧本正文不会返回。</span></div>
+            </div>
+            <div class="modal-footer"><button class="button button-secondary" type="button" data-action="close-modal">取消</button><button class="button button-primary" type="button" data-action="confirm-create-task">${state.publishedDraft ? "更新已发布任务" : "确认发布任务"}</button></div>
+          `;
+        }
+        if (type === "submit-stage") {
+          const stage = state.stages.find((item) => item.id === state.selectedStageId);
+          state.stageFileReady = false;
+          modalContent.innerHTML = `
+            <div class="modal-header"><div><h2 id="modal-title">提交「${stage.name}」新版本</h2><p>提交后进入同步审核，其他阶段仍可继续制作</p></div><button class="icon-button" type="button" data-action="close-modal" aria-label="关闭弹窗">×</button></div>
+            <div class="modal-body">
+              <div class="upload-zone"><strong>选择单个 ZIP 压缩包</strong><small>原型只模拟格式、哈希和扫描结果，不读取真实文件</small><button class="button button-soft" style="margin-top:12px" type="button" data-action="mock-file">选择 ZIP</button></div>
+              <div class="form-field" style="margin-top:16px"><label for="stage-note">版本说明</label><textarea id="stage-note" placeholder="说明本次提交内容与修改点">${stage.status === "修改中" ? "已根据审核意见强化第 18–22 集冲突与人物选择的代价。" : ""}</textarea></div>
+              <div class="parallel-note" style="margin:0"><span class="note-symbol">↔</span><span>提交结果为“${state.mock.upload}”。成功后当前阶段进入待审核，其他阶段状态不变。</span></div>
+            </div>
+            <div class="modal-footer"><button class="button button-secondary" type="button" data-action="close-modal">取消</button><button class="button button-primary" type="button" data-action="confirm-stage-submit">确认提交 V${stage.versions + 1}</button></div>
+          `;
+        }
+        if (type === "script") {
+          modalContent.innerHTML = `
+            <div class="modal-header"><div><h2 id="modal-title">受保护的在线剧本</h2><p>合同已签署 · 仅当前执行者可查看 · 禁止下载与复制</p></div><button class="icon-button" type="button" data-action="close-modal" aria-label="关闭弹窗">×</button></div>
+            <div class="modal-body">
+              <div class="script-reader">
+                <div class="script-copy"><strong>第十八集｜雨夜来信</strong><br /><br />内景 · 老城区便利店 · 夜<br />窗外的雨像一层没有拉开的幕。林澈把最后一箱矿泉水推到货架底层，门上的风铃忽然响了一声。<br /><br />她抬头。门外没有人。<br /><br />柜台上却多了一只牛皮纸信封，封口处写着她十年前才用过的名字。她伸手时停了半秒，便利店的灯随即全部熄灭。<br /><br />【此处为交互原型示例内容】</div>
+                <div class="watermark">${Array.from({ length: 12 }, () => "<span>creator-demo-all · TRACE 8FK2A · 2026-08-08</span>").join("")}</div>
+              </div>
+              <div class="parallel-note" style="margin:14px 0 0"><span class="note-symbol">!</span><span>在线阅读、动态水印和访问日志无法绝对阻止拍照或人工转录，仍需合同保密条款共同约束。</span></div>
+            </div>
+            <div class="modal-footer"><button class="button button-primary" type="button" data-action="close-modal">完成阅读</button></div>
+          `;
+        }
+        if (type === "withdraw") {
+          modalContent.innerHTML = `
+            <div class="modal-header"><div><h2 id="modal-title">申请提现</h2><p>使用个人外部钱包，提交后冻结对应余额</p></div><button class="icon-button" type="button" data-action="close-modal" aria-label="关闭弹窗">×</button></div>
+            <div class="modal-body">
+              <div class="form-field"><label for="withdraw-amount">提现金额（USDC）</label><input id="withdraw-amount" type="number" min="1" max="${state.balance}" value="${Math.min(2000, state.balance)}" /></div>
+              <div class="form-field"><label>收款钱包</label><input value="0x91A8e2F0B63c••••7C2F" readonly /></div>
+              <div class="parallel-note" style="margin:0"><span class="note-symbol">链</span><span>具体公链与稳定币待配置。公司承担网络手续费；链上失败后冻结金额自动退回。</span></div>
+            </div>
+            <div class="modal-footer"><button class="button button-secondary" type="button" data-action="close-modal">取消</button><button class="button button-primary" type="button" data-action="confirm-withdraw">确认并冻结余额</button></div>
+          `;
+        }
+        if (type === "sign") {
+          state.signingTarget = payload.target || "pending-application";
+          const isWorkflow = state.signingTarget === "workflow";
+          modalContent.innerHTML = `
+            <div class="modal-header"><div><h2 id="modal-title">线上合同签署</h2><p>${isWorkflow ? workflowTask.title : "职场剧《第七码头》"} · 入选即接受发布时公开的价格</p></div><button class="icon-button" type="button" data-action="close-modal" aria-label="关闭弹窗">×</button></div>
+            <div class="modal-body"><dl class="detail-list"><div class="detail-row"><dt>任务总价</dt><dd>${isWorkflow ? money(state.taskAmount) : "13,500"} USDC</dd></div><div class="detail-row"><dt>阶段计划</dt><dd>${isWorkflow ? "6" : "5"} 个阶段，可同步审核</dd></div><div class="detail-row"><dt>剧本访问</dt><dd>双方签署后在线只读，不提供下载</dd></div><div class="detail-row"><dt>结算规则</dt><dd>公司最终验收后一次性全额入账</dd></div><div class="detail-row"><dt>版权约定</dt><dd>未入选试稿归创作者；入选成果按合同在商业结算后转移</dd></div><div class="detail-row"><dt>争议处理</dt><dd>双方自行协商，平台不裁定；失败后按合同终止并转外部仲裁或诉讼</dd></div></dl><label style="display:flex;gap:8px;margin-top:16px;font-size:11px;color:var(--ink-soft)"><input id="contract-ack" type="checkbox" /> 我已阅读并同意合同内容</label></div>
+            <div class="modal-footer"><button class="button button-secondary" type="button" data-action="close-modal">取消</button><button class="button button-primary" type="button" data-action="confirm-sign">确认签署</button></div>
+          `;
+        }
+        if (type === "trial") {
+          modalContent.innerHTML = `
+            <div class="modal-header"><div><h2 id="modal-title">试稿内容预览</h2><p>未入选试稿版权归创作者，公司不得用于正式制作</p></div><button class="icon-button" type="button" data-action="close-modal" aria-label="关闭弹窗">×</button></div>
+            <div class="modal-body"><div class="script-reader"><div class="script-copy"><strong>试稿片段｜便利店初遇</strong><br /><br />本段通过克制对白建立人物张力，并在第三场末尾留下匿名来信悬念。<br /><br />【原型示例内容】</div></div></div>
+            <div class="modal-footer"><button class="button button-primary" type="button" data-action="close-modal">关闭预览</button></div>
+          `;
+        }
+        modal.showModal();
+      }
+
+      function renderDeveloper() {
+        const groups = [
+          ["剧本访问权限", "scriptAccess", ["有效", "已过期", "已收回"]],
+          ["作品上传结果", "upload", ["扫描通过", "扫描失败", "重复提交"]],
+          ["新人入驻审核", "onboarding", ["待审核", "补充材料", "已通过", "已拒绝"]],
+          ["模拟链上结果", "chain", ["成功", "超时", "失败", "状态未知"]],
+          ["权限结果", "permission", ["允许", "越权拒绝"]],
+          ["主项目签约进度", "contract", ["待签署", "双方已签署", "签约超时", "合同已终止"]],
+        ];
+        developerContent.innerHTML = groups
+          .map(
+            ([label, key, values]) => `
+              <div class="mock-group"><strong>${label}</strong><div class="mock-options">${values
+                .map((value) => `<button type="button" data-mock-key="${key}" data-mock-value="${value}" class="${state.mock[key] === value ? "is-active" : ""}">${value}</button>`)
+                .join("")}</div></div>
+            `,
+          )
+          .join("") + `<div class="mock-group"><strong>流程快捷演示</strong><button class="button button-secondary button-block" type="button" data-action="fast-pass">仅开发者：将全部阶段设为已通过</button></div>`;
+        developerPanel.hidden = !state.developerOpen;
+        developerPanel.inert = !state.developerOpen;
+        developerPanel.classList.toggle("is-open", state.developerOpen);
+        developerPanel.setAttribute("aria-hidden", String(!state.developerOpen));
+        document.querySelector('[data-action="developer"]').setAttribute("aria-expanded", String(state.developerOpen));
+        drawerBackdrop.hidden = !state.developerOpen;
+      }
+
+      document.addEventListener("click", (event) => {
+        const button = event.target.closest("button");
+        if (!button) return;
+
+        if (button.dataset.surface) {
+          state.surface = button.dataset.surface;
+          state.accountOpen = false;
+          render();
+          return;
+        }
+        if (button.dataset.clientView) {
+          state.clientView = button.dataset.clientView;
+          state.accountOpen = false;
+          render();
+          return;
+        }
+        if (button.dataset.adminPage) {
+          state.adminPage = button.dataset.adminPage;
+          render();
+          return;
+        }
+        if (button.dataset.adminTask) {
+          state.selectedTaskId = button.dataset.adminTask;
+          state.adminPage = "tasks";
+          state.adminTaskTab = "workflow";
+          render();
+          return;
+        }
+        if (button.dataset.adminTaskTab) {
+          state.adminTaskTab = button.dataset.adminTaskTab;
+          render();
+          return;
+        }
+        if (button.dataset.taskDetail) {
+          openModal("task", { id: button.dataset.taskDetail });
+          return;
+        }
+        if (button.dataset.stage) {
+          state.selectedStageId = button.dataset.stage;
+          render();
+          return;
+        }
+        if (button.dataset.selectCreator) {
+          if (!hasPermission(1)) {
+            audit();
+            showToast("越权操作已拒绝", "当前内部角色没有试稿选中权限。", "danger");
+            return;
+          }
+          if (state.taskClosed) {
+            showToast("任务已经关闭", "关闭后的任务不能重新选中创作者。", "danger");
+            return;
+          }
+          if (state.selectedCreator && state.mock.contract !== "签约超时") {
+            showToast("当前不可改选", "只有签约超时并自动取消原资格后，才能从原试稿中重新选择。", "danger");
+            return;
+          }
+          state.selectedCreator = button.dataset.selectCreator;
+          state.mock.contract = "待签署";
+          state.contractSigned = false;
+          audit();
+          render();
+          showToast("已选中唯一创作者", `${state.selectedCreator} 已入选，任务进入线上签约。`);
+          return;
+        }
+        if (button.dataset.statusGroup) {
+          document.querySelectorAll("[data-status-group]").forEach((item) => item.classList.toggle("is-active", item === button));
+          document.getElementById("status-catalog").innerHTML = renderStatusGroup(button.dataset.statusGroup);
+          return;
+        }
+        if (button.dataset.mockKey) {
+          const mockKey = button.dataset.mockKey;
+          const mockValue = button.dataset.mockValue;
+          state.mock[mockKey] = mockValue;
+          if (mockKey === "contract") {
+            state.contractSigned = mockValue === "双方已签署";
+            state.taskClosed = mockValue === "合同已终止";
+            if (mockValue === "签约超时") state.selectedCreator = null;
+            if (mockValue === "合同已终止") state.selectedCreator = null;
+            if (mockValue === "双方已签署" && !state.selectedCreator) state.selectedCreator = "林知遥";
+          }
+          audit();
+          render();
+          [...developerPanel.querySelectorAll("[data-mock-key]")]
+            .find((item) => item.dataset.mockKey === mockKey && item.dataset.mockValue === mockValue)
+            ?.focus();
+          showToast("Mock 结果已切换", `${mockKey} = ${mockValue}`);
+          return;
+        }
+
+        const action = button.dataset.action;
+        if (!action) return;
+        if (action === "close-modal") modal.close();
+        if (action === "close-toast") hideToast();
+        if (action === "developer") {
+          state.developerOpen = true;
+          renderDeveloper();
+          developerPanel.querySelector('[data-action="close-developer"]')?.focus();
+        }
+        if (action === "close-developer") {
+          state.developerOpen = false;
+          renderDeveloper();
+          document.querySelector('[data-action="developer"]')?.focus();
+        }
+        if (action === "account-menu") {
+          state.accountOpen = !state.accountOpen;
+          render();
+        }
+        if (action === "notifications") showToast("3 条 Mock 待办", "未连接真实通知服务。");
+        if (action === "role") showToast("当前为全权限演示账号", "正式产品不允许用户自行切换内部角色。");
+        if (action === "project-placeholder") showToast("项目已保留", "原项目数据未被修改，此原型聚焦《逆光而行》新增流程。");
+        if (action === "application-detail") showToast("记录已打开", "试稿、结果、合同与版权边界均已留痕。");
+        if (action === "create-task") {
+          if (!hasPermission(0)) {
+            audit();
+            showToast("越权操作已拒绝", "当前内部角色没有发布任务权限。", "danger");
+          } else {
+            openModal("create-task");
+          }
+        }
+        if (action === "user-review") showToast(`入驻审核：${state.mock.onboarding}`, "审核结果来自开发者演示面板。");
+        if (action === "save-permissions") {
+          document.querySelectorAll("[data-permission-role]").forEach((input) => {
+            const row = state.permissions.find(([role]) => role === input.dataset.permissionRole);
+            if (row) row[Number(input.dataset.permissionIndex) + 1] = input.checked;
+          });
+          audit();
+          showToast("权限配置已保存", "变更已写入当前会话审计记录。");
+        }
+        if (action === "close-task") {
+          if (!hasPermission(2)) {
+            audit();
+            showToast("越权操作已拒绝", "当前内部角色没有合同终止权限。", "danger");
+            return;
+          }
+          if (state.mock.contract !== "签约超时") {
+            showToast("当前不能关闭任务", "仅在签约超时取消原资格后开放此入口。", "danger");
+            return;
+          }
+          state.taskClosed = true;
+          state.selectedCreator = null;
+          state.contractSigned = false;
+          state.mock.contract = "合同已终止";
+          audit();
+          render();
+          showToast("任务已关闭", "合同、剧本权限与后续制作入口均已收回。");
+        }
+        if (action === "submit-stage") {
+          if (!state.contractSigned || state.taskClosed) {
+            showToast("尚未完成线上签约", "合同签署完成后才能查看完整剧本并开始阶段制作。", "danger");
+          } else {
+            openModal("submit-stage");
+          }
+        }
+        if (action === "sign-contract") openModal("sign");
+        if (action === "sign-workflow-contract") openModal("sign", { target: "workflow" });
+        if (action === "trial-preview") openModal("trial");
+        if (action === "withdraw") {
+          if (state.withdrawal && ["提现审核中", "链上处理中", "状态未知"].includes(state.withdrawal.status)) {
+            showToast("已有未决提现", "系统保留原申请并禁止重复发起，请等待公司处理或链上结果。", "danger");
+          } else {
+            openModal("withdraw");
+          }
+        }
+        if (action === "read-script") {
+          if (!state.contractSigned) {
+            audit();
+            showToast("剧本访问被拒绝", "线上合同尚未签署，页面不会返回正文。", "danger");
+          } else if (state.mock.scriptAccess !== "有效") {
+            audit();
+            showToast("剧本访问被拒绝", `当前访问状态：${state.mock.scriptAccess}，页面不会返回正文。`, "danger");
+          } else {
+            audit();
+            openModal("script");
+          }
+        }
+        if (action === "mock-file") {
+          state.stageFileReady = true;
+          button.textContent = "已选择：阶段成果_V2.zip";
+          showToast("文件已就绪", `Mock 校验结果：${state.mock.upload}`);
+        }
+        if (action === "confirm-create-task") {
+          const title = document.getElementById("draft-title")?.value.trim();
+          const price = Number(document.getElementById("draft-price")?.value);
+          const trialScope = document.getElementById("draft-trial")?.value.trim();
+          const fields = [...document.querySelectorAll("[data-draft-index][data-draft-field]")];
+          if (!title || !trialScope || !Number.isFinite(price) || price <= 0 || fields.some((field) => !String(field.value).trim())) {
+            showToast("发布配置不完整", "请填写标题、公开价格、试稿范围和全部阶段规则。", "danger");
+            return;
+          }
+          state.draftTitle = title;
+          state.draftPrice = price;
+          state.draftTrialScope = trialScope;
+          fields.forEach((field) => {
+            const index = Number(field.dataset.draftIndex);
+            const key = field.dataset.draftField;
+            state.draftStages[index][key] = key === "maxRevisions" ? Number(field.value) : field.value.trim();
+          });
+          state.publishDraftSaved = true;
+          state.publishedDraft = {
+            id: "TASK-MOCK-2026",
+            title: escapeHtml(state.draftTitle),
+            type: "原创题材",
+            status: "申请中",
+            stars: 0,
+            summary: escapeHtml(state.draftTrialScope),
+            reward: state.draftPrice,
+            applicants: state.publishedDraft?.applicants || 0,
+            applyAt: "2026/08/07 18:00",
+            deliverAt: escapeHtml(state.draftStages.at(-1)?.deadline || "待配置"),
+          };
+          audit();
+          modal.close();
+          render();
+          showToast("任务已发布到任务池", "公开价格、试稿范围和 6 个阶段模板已生效；原始 10 条任务未改变。");
+        }
+        if (action === "confirm-stage-submit") {
+          const stage = state.stages.find((item) => item.id === state.selectedStageId);
+          if (!state.stageFileReady) {
+            showToast("请先选择阶段文件", "选择 ZIP 并完成 Mock 校验后才能提交。", "danger");
+            return;
+          }
+          audit();
+          if (state.mock.upload === "扫描失败") {
+            showToast("文件扫描失败", "请更换文件后重试，当前内容与输入均已保留。", "danger");
+            return;
+          }
+          if (state.mock.upload === "重复提交") {
+            modal.close();
+            showToast("重复提交已拦截", "幂等返回原版本，未创建重复记录。");
+            return;
+          }
+          stage.status = "待审核";
+          stage.versions += 1;
+          stage.note = `V${stage.versions} 已提交，等待公司同步审核；后续阶段仍可制作。`;
+          modal.close();
+          render();
+          showToast("阶段版本已提交", "当前阶段进入待审核，其他阶段不受影响。");
+        }
+        if (action === "approve-stage") {
+          if (!hasPermission(3)) {
+            audit();
+            showToast("越权操作已拒绝", "当前角色没有阶段审核权限，事件已记录。", "danger");
+            return;
+          }
+          const stage = state.stages.find((item) => item.id === state.selectedStageId);
+          if (stage.status !== "待审核") {
+            showToast("当前阶段不可审核", "修改中的阶段必须由创作者重新提交版本后才能审核。", "danger");
+            return;
+          }
+          stage.status = "已通过";
+          stage.note = "公司已确认本阶段成果，审核记录已保存。";
+          audit();
+          render();
+          showToast("阶段审核通过", "其他阶段状态保持不变。");
+        }
+        if (action === "reject-stage") {
+          if (!hasPermission(3)) {
+            audit();
+            showToast("越权操作已拒绝", "当前角色没有阶段审核权限，事件已记录。", "danger");
+            return;
+          }
+          const stage = state.stages.find((item) => item.id === state.selectedStageId);
+          if (stage.status !== "待审核") {
+            showToast("当前阶段不可驳回", "只有待审核版本可以形成新的驳回记录。", "danger");
+            return;
+          }
+          if (stage.revisions >= stage.maxRevisions) {
+            showToast("已达到最大修改次数", "请按合同终止或争议条款处理，不能继续追加返修。", "danger");
+            return;
+          }
+          stage.status = "修改中";
+          stage.revisions += 1;
+          stage.note = "请根据审核意见修改并重新提交；后续阶段仍可继续制作。";
+          audit();
+          render();
+          showToast("已驳回修改", "当前阶段进入修改中，后续制作未被阻断。");
+        }
+        if (action === "fast-pass") {
+          const restoreDeveloperFocus = state.developerOpen;
+          state.stages = state.stages.map((stage) => ({ ...stage, status: "已通过", note: "本阶段已通过审核。" }));
+          audit();
+          render();
+          if (restoreDeveloperFocus) developerPanel.querySelector('[data-action="fast-pass"]')?.focus();
+          showToast("全部阶段已通过", "最终验收入口现已开放。");
+        }
+        if (action === "final-accept") {
+          if (!hasPermission(4)) {
+            audit();
+            showToast("越权操作已拒绝", "当前角色没有最终验收权限。", "danger");
+            return;
+          }
+          if (state.finalAccepted || !state.contractSigned || !state.stages.every((stage) => stage.status === "已通过")) {
+            showToast("尚不可最终验收", "必须完成签约并等待全部阶段通过，且同一任务只能最终验收一次。", "danger");
+            return;
+          }
+          state.finalAccepted = true;
+          state.balance += state.taskAmount;
+          audit();
+          render();
+          showToast("最终验收完成", `${money(state.taskAmount)} USDC 已一次性计入创作者可提现余额。`);
+        }
+        if (action === "submit-trial") {
+          if (state.mock.onboarding !== "已通过") {
+            showToast("暂不能提交试稿", `当前入驻状态为“${state.mock.onboarding}”，需公司审核通过。`, "danger");
+            return;
+          }
+          if (state.trialSubmittedIds.includes(state.activeTaskId)) {
+            showToast("试稿已提交", "重复提交已被幂等拦截，没有创建新记录。");
+            return;
+          }
+          state.trialSubmittedIds.push(state.activeTaskId);
+          modal.close();
+          audit();
+          render();
+          showToast("试稿已提交", "提交即表示接受公开价格；公司最终只能选中一位创作者。");
+        }
+        if (action === "confirm-sign") {
+          const ack = document.getElementById("contract-ack");
+          if (!ack?.checked) {
+            showToast("请先确认合同内容", "勾选同意后才能完成线上签署。", "danger");
+            return;
+          }
+          if (state.signingTarget === "workflow") {
+            state.contractSigned = true;
+            state.mock.contract = "双方已签署";
+            state.taskClosed = false;
+          } else {
+            state.pendingContractSigned = true;
+          }
+          modal.close();
+          audit();
+          render();
+          showToast("线上合同已签署", "完整剧本在线访问权限已生效。");
+        }
+        if (action === "confirm-withdraw") {
+          const amount = Number(document.getElementById("withdraw-amount")?.value);
+          if (state.withdrawal && ["提现审核中", "链上处理中", "状态未知"].includes(state.withdrawal.status)) {
+            showToast("已有未决提现", "请先完成原申请的链上确认，系统不会覆盖或重复付款。", "danger");
+            return;
+          }
+          if (!Number.isFinite(amount) || amount <= 0 || amount > state.balance) {
+            showToast("提现金额无效", "请输入不超过可提现余额的有效金额。", "danger");
+            return;
+          }
+          state.balance -= amount;
+          state.frozen += amount;
+          state.withdrawal = { amount, status: "提现审核中", fundState: "余额已冻结", hash: "", idempotencyKey: "WD-1082-MOCK" };
+          modal.close();
+          audit();
+          render();
+          showToast("提现申请已提交", `${money(amount)} USDC 已冻结，等待公司处理。`);
+        }
+        if (action === "process-payment" && ["提现审核中", "链上处理中", "状态未知"].includes(state.withdrawal?.status)) {
+          if (!hasPermission(5)) {
+            audit();
+            showToast("越权操作已拒绝", "当前内部角色没有执行付款权限。", "danger");
+            return;
+          }
+          const result = state.mock.chain;
+          audit();
+          if (result === "成功") {
+            state.withdrawal.status = "已到账";
+            state.withdrawal.fundState = "已永久扣除";
+            state.withdrawal.hash = "0x8f2a••••mock-success";
+            state.frozen = Math.max(0, state.frozen - state.withdrawal.amount);
+            render();
+            showToast("模拟链上付款成功", "交易哈希已记录，冻结金额正式扣除。");
+          } else if (result === "失败") {
+            state.withdrawal.status = "付款失败";
+            state.withdrawal.fundState = "余额已退回";
+            state.balance += state.withdrawal.amount;
+            state.frozen = Math.max(0, state.frozen - state.withdrawal.amount);
+            render();
+            showToast("模拟付款失败", "冻结金额已自动退回可提现余额。", "danger");
+          } else {
+            state.withdrawal.status = result === "超时" ? "链上处理中" : "状态未知";
+            state.withdrawal.fundState = "余额已冻结";
+            render();
+            showToast(`模拟链上结果：${result}`, "余额继续冻结，禁止重复发起付款。");
+          }
+        }
+        if (action === "reset") {
+          const restoreTriggerFocus = state.developerOpen;
+          Object.assign(state, structuredClone(initialState));
+          render();
+          if (restoreTriggerFocus) document.querySelector('[data-action="developer"]')?.focus();
+          showToast("演示状态已重置", "已恢复原任务内容与推荐业务路径。");
+        }
+      });
+
+      document.addEventListener("input", (event) => {
+        if (event.target.id === "task-search") {
+          state.search = event.target.value;
+          const input = event.target;
+          const selectionStart = input.selectionStart;
+          render();
+          const nextInput = document.getElementById("task-search");
+          nextInput?.focus();
+          nextInput?.setSelectionRange(selectionStart, selectionStart);
+        }
+      });
+
+      document.addEventListener("change", (event) => {
+        const filter = event.target.dataset?.filter;
+        if (!filter) return;
+        if (filter === "type") state.typeFilter = event.target.value;
+        if (filter === "reward") state.rewardFilter = event.target.value;
+        if (filter === "star") state.starFilter = event.target.value;
+        if (filter === "status") state.statusFilter = event.target.value;
+        render();
+      });
+
+      document.addEventListener("keydown", (event) => {
+        if (event.key === "Escape") {
+          if (modal.open) {
+            modal.close();
+            return;
+          }
+          if (state.developerOpen) {
+            state.developerOpen = false;
+            renderDeveloper();
+            document.querySelector('[data-action="developer"]')?.focus();
+            return;
+          }
+        }
+        if (event.key === "Tab" && state.developerOpen) {
+          const focusable = [...developerPanel.querySelectorAll('button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled])')];
+          if (!focusable.length) return;
+          const first = focusable[0];
+          const last = focusable.at(-1);
+          if (!developerPanel.contains(document.activeElement)) {
+            event.preventDefault();
+            first.focus();
+          } else if (event.shiftKey && document.activeElement === first) {
+            event.preventDefault();
+            last.focus();
+          } else if (!event.shiftKey && document.activeElement === last) {
+            event.preventDefault();
+            first.focus();
+          }
+        }
+      });
+
+      modal.addEventListener("click", (event) => {
+        if (event.target === modal) modal.close();
+      });
+
+      render();
+    </script>
+  </body>
+</html>

@@ -27,6 +27,11 @@ import {
   t,
   type SupportedLocale,
 } from "@/lib/i18n";
+import {
+  initialTaskMessages,
+  type SendTaskMessageInput,
+  type TaskMessage,
+} from "@/lib/task-messages";
 
 export type DemoRole =
   | "demo_all_access"
@@ -131,6 +136,9 @@ export function AppShell() {
   const [mockFlags, setMockFlags] = useState<MockFlags>(defaultFlags);
   const [toasts, setToasts] = useState<Toast[]>([]);
   const [sessionAudits, setSessionAudits] = useState<AdminAuditEvent[]>([]);
+  const [taskMessages, setTaskMessages] = useState<TaskMessage[]>([
+    ...initialTaskMessages,
+  ]);
   const [auditCount, setAuditCount] = useState(18);
   const nextToastId = useRef(0);
   const timeZoneLabel = Intl.DateTimeFormat().resolvedOptions().timeZone;
@@ -139,6 +147,20 @@ export function AppShell() {
     () => roles.find((item) => item.value === role) ?? roles[0],
     [role],
   );
+
+  const sendTaskMessage = useCallback((input: SendTaskMessageInput) => {
+    const body = input.body.trim();
+    if (!body) return;
+    setTaskMessages((messages) => [
+      ...messages,
+      {
+        ...input,
+        body,
+        id: `message-${input.taskId}-${Date.now()}`,
+        sentAt: new Date().toISOString(),
+      },
+    ]);
+  }, []);
 
   const adminMockFlags: AdminMockFlags = {
     chainResult: mockFlags.chainResult,
@@ -350,12 +372,16 @@ export function AppShell() {
             role={role === "demo_all_access" ? "super_admin" : role}
             mockFlags={mockFlags}
             onAudit={notify}
+            taskMessages={taskMessages}
+            onSendTaskMessage={sendTaskMessage}
           />
         ) : (
           <AdminPortal
             role={toAdminRole(role)}
             mockFlags={adminMockFlags}
             externalAudits={sessionAudits}
+            taskMessages={taskMessages}
+            onSendTaskMessage={sendTaskMessage}
             onAudit={(event: AdminAuditEvent) =>
               {
                 setSessionAudits((events) => [
