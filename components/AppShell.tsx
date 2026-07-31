@@ -13,7 +13,7 @@ import {
   ShieldCheck,
   X,
 } from "lucide-react";
-import { useCallback, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   AdminPortal,
   type AdminAuditEvent,
@@ -141,7 +141,16 @@ export function AppShell() {
   ]);
   const [auditCount, setAuditCount] = useState(18);
   const nextToastId = useRef(0);
-  const timeZoneLabel = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  const [timeZoneLabel, setTimeZoneLabel] = useState("Asia/Shanghai");
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      setTimeZoneLabel(
+        Intl.DateTimeFormat().resolvedOptions().timeZone || "Asia/Shanghai",
+      );
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, []);
 
   const currentRole = useMemo(
     () => roles.find((item) => item.value === role) ?? roles[0],
@@ -150,12 +159,12 @@ export function AppShell() {
 
   const sendTaskMessage = useCallback((input: SendTaskMessageInput) => {
     const body = input.body.trim();
-    if (!body) return;
+    if (!body && !input.attachment) return;
     setTaskMessages((messages) => [
       ...messages,
       {
         ...input,
-        body,
+        body: body || "图片",
         id: `message-${input.taskId}-${Date.now()}`,
         sentAt: new Date().toISOString(),
       },
@@ -296,7 +305,19 @@ export function AppShell() {
               ))}
             </select>
           </label>
-          <button className="icon-button" type="button" aria-label="通知">
+          <button
+            className="icon-button"
+            type="button"
+            aria-label="通知概览"
+            onClick={() =>
+              notify(
+                `当前共有 ${taskMessages.length} 条项目消息`,
+                surface === "client"
+                  ? "可在创作台的“消息通知”中按项目查看。"
+                  : "可在任务管理的“任务私信”中按项目查看。",
+              )
+            }
+          >
             <Bell size={18} />
             <span className="notification-dot" />
           </button>

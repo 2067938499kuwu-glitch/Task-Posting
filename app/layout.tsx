@@ -13,25 +13,25 @@ export async function generateMetadata(): Promise<Metadata> {
   return {
     metadataBase,
     title: {
-      default: "任务管理｜远图 Yuantu",
+      default: "远图任务协作平台｜Yuantu",
       template: "%s｜远图 Yuantu",
     },
-    description: "简洁的剧本任务管理、分卡配置、审核与独立结算工作台。",
+    description: "连接创作者与运营团队的任务池、定向邀请、试稿签约、分阶段交付、项目沟通与链上结算平台。",
     icons: {
       icon: "/favicon.svg",
       shortcut: "/favicon.svg",
     },
     openGraph: {
-      title: "任务管理",
-      description: "全部剧本 · 分卡配置 · 独立结算",
-      images: [{ url: "/og.png", width: 1200, height: 630, alt: "任务管理后台" }],
+      title: "远图任务协作平台",
+      description: "任务报名 · 试稿签约 · 分阶段制作 · 项目沟通 · 链上结算",
+      images: [{ url: "/og.png", width: 1200, height: 630, alt: "远图任务协作平台" }],
       locale: "zh_CN",
       type: "website",
     },
     twitter: {
       card: "summary_large_image",
-      title: "任务管理",
-      description: "全部剧本 · 分卡配置 · 独立结算",
+      title: "远图任务协作平台",
+      description: "任务报名 · 试稿签约 · 分阶段制作 · 项目沟通 · 链上结算",
       images: ["/og.png"],
     },
   };

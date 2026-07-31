@@ -1,7 +1,11 @@
 "use client";
 
+/* User-selected chat previews intentionally use data URLs. */
+/* eslint-disable @next/next/no-img-element */
+
 import {
   auditLogs as sharedAuditEvents,
+  balances as sharedBalances,
   bills as sharedBills,
   creationProjects as sharedCreationProjects,
   creators as sharedCreators,
@@ -35,6 +39,7 @@ import {
   Flag,
   Gauge,
   Inbox,
+  ImagePlus,
   LayoutDashboard,
   ListChecks,
   LoaderCircle,
@@ -63,6 +68,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type {
   SendTaskMessageInput,
   TaskMessage,
+  TaskMessageImage,
 } from "@/lib/task-messages";
 
 export type AdminRole =
@@ -957,6 +963,24 @@ function formatUploadSize(bytes: number) {
   return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
 }
 
+function readAdminMessageImage(file: File): Promise<TaskMessageImage> {
+  return new Promise((resolve, reject) => {
+    if (!file.type.startsWith("image/")) {
+      reject(new Error("请选择 PNG、JPG、WEBP 或 GIF 图片。"));
+      return;
+    }
+    if (file.size > 8 * 1024 * 1024) {
+      reject(new Error("单张图片不能超过 8 MB。"));
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () =>
+      resolve({ kind: "image", name: file.name, url: String(reader.result) });
+    reader.onerror = () => reject(new Error("图片读取失败，请重新选择。"));
+    reader.readAsDataURL(file);
+  });
+}
+
 function formatDate(value?: string, withTime = false) {
   if (!value) return "—";
   const date = new Date(value);
@@ -1209,9 +1233,16 @@ export function AdminPortal({
   onSendTaskMessage,
 }: AdminPortalProps) {
   const role = normalizeRole(roleProp);
-  const userTimeZone =
-    Intl.DateTimeFormat().resolvedOptions().timeZone || "Asia/Shanghai";
+  const [userTimeZone, setUserTimeZone] = useState("Asia/Shanghai");
   const [activePage, setActivePage] = useState<PageId>("dashboard");
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      setUserTimeZone(
+        Intl.DateTimeFormat().resolvedOptions().timeZone || "Asia/Shanghai",
+      );
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, []);
   const [mobileMenu, setMobileMenu] = useState(false);
   const [toast, setToast] = useState<ToastState | null>(null);
   const [liveAudits, setLiveAudits] = useState<AdminAuditEvent[]>([]);
@@ -1553,6 +1584,10 @@ export function AdminPortal({
   const [taskInviteSort, setTaskInviteSort] = useState<"desc" | "asc">("desc");
   const [messageTaskId, setMessageTaskId] = useState<string | null>(null);
   const [messageDraft, setMessageDraft] = useState("");
+  const [messageImage, setMessageImage] = useState<TaskMessageImage | null>(null);
+  const [contractStates, setContractStates] = useState<
+    Record<string, "待签约" | "已签约">
+  >({});
 
   const taskInviteCandidates = normalizedCreators
     .filter((creator) => {
@@ -1581,6 +1616,10 @@ export function AdminPortal({
     score: "4.5",
   });
   const [reviewError, setReviewError] = useState("");
+  const [reviewAttachment, setReviewAttachment] = useState<{
+    name: string;
+    size: number;
+  } | null>(null);
   const [reviewOutcome, setReviewOutcome] = useState("待审核");
 
   const [selectedCreatorId, setSelectedCreatorId] = useState(normalizedCreators[0]?.id ?? "");
@@ -2169,6 +2208,48 @@ export function AdminPortal({
         );
       });
 
+    const confirmContract = () =>
+      attempt("task.write", "确认合同签约", selectedTask.id, () => {
+        setContractStates((current) => ({
+          ...current,
+          [selectedTask.id]: "已签约",
+        }));
+        setToast({
+          tone: "success",
+          title: "合同已确认签署",
+          detail: "正式制作批次可按计划放行，签约记录已进入任务时间线。",
+        });
+        recordAudit(
+          "确认合同签约",
+          selectedTask.id,
+          "成功",
+          `creator=${selectedUnit.assigneeId ?? "unassigned"}`,
+        );
+      });
+
+    const reassignCurrentUnit = (mode: "direct" | "pool") =>
+      attempt("candidate.assign", "异常任务重新指派", unitKey, () => {
+        updateProductionUnit(selectedTask.id, selectedUnit.id, {
+          assigneeId: mode === "direct" ? selectedReplacementId || undefined : undefined,
+          status: mode === "direct" ? "邀请中" : "申请中",
+          accessStatus: "未开放",
+        });
+        setToast({
+          tone: "success",
+          title:
+            mode === "direct"
+              ? `已向${selectedReplacement?.name ?? "所选创作者"}重新发出邀请`
+              : "当前阶段已重新发布到任务池",
+          detail: "原执行者的当前剧本权限已收回，已通过阶段不受影响。",
+        });
+        recordAudit(
+          "异常任务重新指派",
+          unitKey,
+          "成功",
+          `mode=${mode}; reason=OVERDUE_OR_REVISION_LIMIT; SCRIPT_ACCESS_REVOKED`,
+        );
+      });
+
     const openBatchReview = (action: ReviewForm["action"]) => {
       if (!reviewCanBeSubmitted) {
         setToast({
@@ -2194,6 +2275,7 @@ export function AdminPortal({
           score: action === "approve" ? "4.5" : "",
         });
         setReviewError("");
+        setReviewAttachment(null);
         setReviewAction(action);
       });
     };
@@ -2430,6 +2512,42 @@ export function AdminPortal({
                         </td>
                         <td className="px-5 py-4">
                           <div className="flex justify-end gap-2">
+                            {task.status === "待发布审核" ? (
+                              <button
+                                type="button"
+                                className={cn(buttonStyles.primary, "min-h-10 px-3")}
+                                onClick={() =>
+                                  attempt(
+                                    "task.write",
+                                    "审核通过并发布任务",
+                                    task.id,
+                                    () => {
+                                      const nextStatus = task.invitedCreatorIds?.length
+                                        ? "邀请中"
+                                        : "申请中";
+                                      setTaskRows((current) =>
+                                        current.map((item) =>
+                                          item.id === task.id
+                                            ? { ...item, status: nextStatus }
+                                            : item,
+                                        ),
+                                      );
+                                      setToast({
+                                        tone: "success",
+                                        title: "任务已正式发布",
+                                        detail:
+                                          nextStatus === "邀请中"
+                                            ? "定向邀请已发送，任务不会进入公开池。"
+                                            : "公开任务已进入任务池并开始接受报名。",
+                                      });
+                                    },
+                                  )
+                                }
+                              >
+                                <CheckCircle2 className="h-4 w-4" />
+                                通过并发布
+                              </button>
+                            ) : null}
                             <button
                               type="button"
                               className={cn(buttonStyles.quiet, "min-h-10 px-3")}
@@ -2472,14 +2590,21 @@ export function AdminPortal({
       const needsAssignment = !selectedUnit.assigneeId;
       const hasSubmission = selectedUnit.versions.length > 0;
       const reviewFinished = ["已通过", "已拒绝"].includes(selectedUnit.reviewStatus);
+      const contractStatus =
+        contractStates[selectedTask.id] ??
+        (/创作中|已提交|审核中|返修中|已完成/.test(selectedTask.status) ||
+        hasSubmission
+          ? "已签约"
+          : "待签约");
+      const contractSigned = contractStatus === "已签约";
       const currentStep = needsAssignment
-        ? 1
-        : !hasSubmission
-          ? 2
-          : !reviewFinished
-            ? 3
-            : 4;
-      const stepLabels = ["配置完成", "分配执行者", "等待交付", "审核与结算"];
+        ? 2
+        : !contractSigned
+          ? 3
+          : !hasSubmission || !reviewFinished || nextUnit
+            ? 4
+            : 5;
+      const stepLabels = ["发布", "试稿选人", "合同签约", "分阶段制作", "全部审核"];
 
       return (
         <div className="space-y-5">
@@ -2610,8 +2735,10 @@ export function AdminPortal({
                     <h2 className="text-xl font-bold tracking-[-0.02em] text-[#203129]">
                       {needsAssignment
                         ? "为本卡选择执行者"
-                        : !hasSubmission
-                          ? "等待创作者提交"
+                        : !contractSigned
+                          ? "完成合同签约"
+                          : !hasSubmission
+                            ? "等待创作者提交"
                           : !reviewFinished
                             ? "审核本次交付"
                             : nextUnit
@@ -2621,8 +2748,10 @@ export function AdminPortal({
                     <p className="mt-1 text-sm text-[#6f7c76]">
                       {needsAssignment
                         ? "选择一种分配方式并确认，剧本随后只对执行者开放。"
-                        : !hasSubmission
-                          ? `${assignee?.name ?? "执行者"}已接单，截止时间为 ${formatDate(selectedUnit.deadline, true)}。`
+                        : !contractSigned
+                          ? "试稿人选已确认；合同签署后再开放正式制作内容。"
+                          : !hasSubmission
+                            ? `${assignee?.name ?? "执行者"}已接单，截止时间为 ${formatDate(selectedUnit.deadline, true)}。`
                           : !reviewFinished
                             ? "只需在通过、返修或驳回中选择一个结论。"
                             : nextUnit
@@ -2634,8 +2763,10 @@ export function AdminPortal({
                     tone={
                       needsAssignment
                         ? "warning"
-                        : !hasSubmission
-                          ? "info"
+                        : !contractSigned
+                          ? "warning"
+                          : !hasSubmission
+                            ? "info"
                           : reviewFinished
                             ? "success"
                             : "purple"
@@ -2644,8 +2775,10 @@ export function AdminPortal({
                   >
                     {needsAssignment
                       ? "待分配"
-                      : !hasSubmission
-                        ? "进行中"
+                      : !contractSigned
+                        ? contractStatus
+                        : !hasSubmission
+                          ? "进行中"
                         : selectedUnit.reviewStatus}
                   </Badge>
                 </div>
@@ -2654,6 +2787,75 @@ export function AdminPortal({
               <div className="p-5">
                 {needsAssignment && (
                   <div className="space-y-4">
+                    <section className="overflow-hidden rounded-2xl border border-[#dce3df] bg-[#f8faf9]">
+                      <div className="flex items-center justify-between border-b border-[#e3e8e5] px-4 py-3">
+                        <div>
+                          <h3 className="text-sm font-bold text-[#2b3d35]">报名与试稿候选</h3>
+                          <p className="mt-1 text-xs text-[#75817c]">先查看试稿文件，再唯一选定一名制作人。</p>
+                        </div>
+                        <Badge tone="info">{Math.min(3, normalizedCreators.length)} 份试稿</Badge>
+                      </div>
+                      <div className="divide-y divide-[#e7ece9]">
+                        {normalizedCreators.slice(0, 3).map((creator, index) => {
+                          const selected = selectedReplacementId === creator.id;
+                          return (
+                            <div
+                              key={creator.id}
+                              className={cn(
+                                "flex flex-col gap-3 px-4 py-3 sm:flex-row sm:items-center",
+                                selected && "bg-[#edf7f3]",
+                              )}
+                            >
+                              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#dcece6] text-xs font-bold text-[#275b49]">
+                                {creator.name.slice(0, 1)}
+                              </span>
+                              <div className="min-w-0 flex-1">
+                                <div className="flex flex-wrap items-center gap-2">
+                                  <strong className="text-sm text-[#2a3d34]">{creator.name}</strong>
+                                  <span className="text-xs font-semibold text-[#8a620e]">★ {creator.stars || "未评级"}</span>
+                                  {index === 0 ? <Badge tone="success">推荐</Badge> : null}
+                                </div>
+                                <p className="mt-1 truncate text-xs text-[#75817c]">
+                                  试稿_{creator.name}_V1.zip · 按时率 {creator.onTimeRate}% · KYC {creator.kycStatus}
+                                </p>
+                              </div>
+                              <div className="flex shrink-0 gap-2">
+                                <button
+                                  type="button"
+                                  className={cn(buttonStyles.quiet, "min-h-9 px-3")}
+                                  onClick={() =>
+                                    setToast({
+                                      tone: "info",
+                                      title: `${creator.name}的试稿文件`,
+                                      detail: "试稿 ZIP 已通过 Mock 文件扫描，可进入版本记录查看。",
+                                    })
+                                  }
+                                >
+                                  <Eye className="h-4 w-4" />
+                                  查看试稿
+                                </button>
+                                <button
+                                  type="button"
+                                  className={cn(
+                                    selected ? buttonStyles.primary : buttonStyles.secondary,
+                                    "min-h-9 px-3",
+                                  )}
+                                  onClick={() => {
+                                    setSelectedReplacementId(creator.id);
+                                    setAssignmentModes((current) => ({
+                                      ...current,
+                                      [unitKey]: "direct",
+                                    }));
+                                  }}
+                                >
+                                  {selected ? "已选定" : "选为制作人"}
+                                </button>
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </section>
                     <div className="grid gap-2 sm:grid-cols-3">
                       {[
                         { value: "continue" as const, label: "原作者继续" },
@@ -2709,7 +2911,47 @@ export function AdminPortal({
                   </div>
                 )}
 
-                {!needsAssignment && !hasSubmission && (
+                {!needsAssignment && !contractSigned && (
+                  <div className="rounded-2xl border border-[#dfcf9e] bg-[#fff9e9] p-5">
+                    <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+                      <div>
+                        <div className="flex items-center gap-2">
+                          <FileCheck2 className="h-5 w-5 text-[#8a681c]" />
+                          <h3 className="font-bold text-[#5f4a19]">合同待签约</h3>
+                        </div>
+                        <p className="mt-2 max-w-xl text-sm leading-6 text-[#75602b]">
+                          已确认制作人 {assignee?.name ?? selectedUnit.assigneeId}。请核对报酬、交付节点与权利条款，签约后再开放正式剧本。
+                        </p>
+                      </div>
+                      <Badge tone="warning">{contractStatus}</Badge>
+                    </div>
+                    <div className="mt-4 flex flex-wrap justify-end gap-2">
+                      <button
+                        type="button"
+                        className={buttonStyles.secondary}
+                        onClick={() =>
+                          setToast({
+                            tone: "info",
+                            title: "合同预览",
+                            detail: "本地演示合同：任务金额、分阶段节点与权利条款已核对。",
+                          })
+                        }
+                      >
+                        查看合同
+                      </button>
+                      <button
+                        type="button"
+                        className={buttonStyles.primary}
+                        onClick={confirmContract}
+                      >
+                        <CheckCircle2 className="h-4 w-4" />
+                        确认签约完成
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                {!needsAssignment && contractSigned && !hasSubmission && (
                   <div className="rounded-2xl border border-[#dce3df] bg-[#f8faf9] p-5">
                     <div className="grid gap-4 sm:grid-cols-3">
                       {[
@@ -2727,6 +2969,43 @@ export function AdminPortal({
                       <Clock3 className="h-4 w-4 text-[#2c755d]" />
                       当前无需操作，提交后会自动进入审核。
                     </p>
+                    <details className="mt-5 rounded-xl border border-[#e3d3a5] bg-[#fffaf0] p-4">
+                      <summary className="cursor-pointer text-sm font-bold text-[#6f571d]">
+                        逾期或返修超限时进行异常处置
+                      </summary>
+                      <p className="mt-2 text-xs leading-5 text-[#806c3c]">
+                        可收回当前执行者权限，并重新定向邀请或重新发布当前阶段；已通过阶段与结算记录保持不变。
+                      </p>
+                      <Field label="重新指派人员">
+                        <select
+                          value={selectedReplacementId}
+                          onChange={(event) => setSelectedReplacementId(event.target.value)}
+                          className={cn(inputClass, "mt-3")}
+                        >
+                          {normalizedCreators.map((creator) => (
+                            <option key={creator.id} value={creator.id}>
+                              {creator.name} · {creator.stars || "未评级"} 星
+                            </option>
+                          ))}
+                        </select>
+                      </Field>
+                      <div className="mt-3 grid gap-2 sm:grid-cols-2">
+                        <button
+                          type="button"
+                          className={buttonStyles.secondary}
+                          onClick={() => reassignCurrentUnit("direct")}
+                        >
+                          重新定向邀请
+                        </button>
+                        <button
+                          type="button"
+                          className={buttonStyles.warning}
+                          onClick={() => reassignCurrentUnit("pool")}
+                        >
+                          重新发布到任务池
+                        </button>
+                      </div>
+                    </details>
                   </div>
                 )}
 
@@ -3974,6 +4253,62 @@ export function AdminPortal({
         </div>
 
         <section className={cn(cardClass, "overflow-hidden")}>
+          <div className="flex items-center justify-between border-b border-[#e5e9e7] px-5 py-4">
+            <div>
+              <h3 className="font-bold text-[#1d2e27]">用户资金总览</h3>
+              <p className="mt-0.5 text-xs text-[#75817c]">
+                按用户查看待结算、可提现、冻结与已提现金额。
+              </p>
+            </div>
+            <Badge tone="neutral">{sharedBalances.length} 个账户</Badge>
+          </div>
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[760px] text-left text-sm">
+              <thead className="bg-[#f7f9f8] text-[11px] font-bold uppercase tracking-[0.08em] text-[#6d7974]">
+                <tr>
+                  <th className="px-5 py-3">用户</th>
+                  <th className="px-4 py-3">待结算</th>
+                  <th className="px-4 py-3">可提现金额</th>
+                  <th className="px-4 py-3">冻结金额</th>
+                  <th className="px-5 py-3">已提现金额</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[#edf0ee]">
+                {sharedBalances.map((balance) => {
+                  const creator = normalizedCreators.find(
+                    (item) => item.id === balance.creatorId,
+                  );
+                  return (
+                    <tr key={balance.creatorId} className="hover:bg-[#fafcfb]">
+                      <td className="px-5 py-3.5">
+                        <p className="font-semibold text-[#26372f]">
+                          {creator?.name ?? balance.creatorId}
+                        </p>
+                        <p className="mt-1 text-xs text-[#7a8681]">
+                          {balance.creatorId}
+                        </p>
+                      </td>
+                      <td className="px-4 py-3.5 text-[#44534c]">
+                        {formatMoney(balance.pending)}
+                      </td>
+                      <td className="px-4 py-3.5 font-bold text-[#1d654e]">
+                        {formatMoney(balance.available)}
+                      </td>
+                      <td className="px-4 py-3.5 font-semibold text-[#9a4a3d]">
+                        {formatMoney(balance.frozen)}
+                      </td>
+                      <td className="px-5 py-3.5 font-bold text-[#26372f]">
+                        {formatMoney(balance.totalPaid)}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <section className={cn(cardClass, "overflow-hidden")}>
           <div className="flex flex-col gap-3 border-b border-[#e5e9e7] px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
             <div>
               <h3 className="font-bold text-[#1d2e27]">提现申请</h3>
@@ -4923,14 +5258,19 @@ export function AdminPortal({
       detail:
         reviewAction === "approve"
           ? "已生成待生效 Mock 账单，申诉期结束前不可提现。"
-          : "已保存结构化原因与审核时间线。",
+          : reviewAttachment
+            ? `已保存结构化原因、审核时间线与说明附件 ${reviewAttachment.name}。`
+            : "已保存结构化原因与审核时间线。",
     });
     recordAudit(
       `内容审核·${labels[reviewAction]}`,
       reviewTarget,
       "成功",
-      reviewForm.reason || `score=${reviewForm.score}`,
+      `${reviewForm.reason || `score=${reviewForm.score}`}${
+        reviewAttachment ? `; attachment=${reviewAttachment.name}` : ""
+      }`,
     );
+    setReviewAttachment(null);
   };
 
   const confirmPayment = () => {
@@ -5038,28 +5378,41 @@ export function AdminPortal({
     (message) => message.taskId === messageTaskId,
   );
   const sendAdminTaskMessage = () => {
-    if (!messageTaskId || !messageDraft.trim() || !onSendTaskMessage) return;
+    if (
+      !messageTaskId ||
+      (!messageDraft.trim() && !messageImage) ||
+      !onSendTaskMessage
+    ) {
+      return;
+    }
     onSendTaskMessage({
       taskId: messageTaskId,
       sender: "admin",
       senderName: roleLabels[role],
       body: messageDraft,
+      attachment: messageImage ?? undefined,
     });
-    recordAudit("发送任务私信", messageTaskId, "成功", "sender=admin");
+    recordAudit(
+      "发送任务私信",
+      messageTaskId,
+      "成功",
+      `sender=admin; image=${Boolean(messageImage)}`,
+    );
     setMessageDraft("");
+    setMessageImage(null);
   };
 
   return (
     <div className="min-h-[calc(100vh-1px)] bg-[#f3f5f4] text-[#17231e]">
       <div className="flex min-h-screen">
-        <aside className="sticky top-0 hidden h-screen w-[252px] shrink-0 flex-col bg-[#14251e] text-white lg:flex">
+        <aside className="admin-sidebar sticky top-0 hidden h-screen w-[252px] shrink-0 flex-col bg-[#14251e] text-white lg:flex">
           <div className="border-b border-white/10 px-5 py-5">
             <div className="flex items-center gap-3">
               <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#d6f0e5] text-[#123f31]">
                 <span className="text-lg font-black tracking-[-0.08em]">集</span>
               </div>
               <div>
-                <p className="font-bold tracking-[-0.02em]">集光任务</p>
+                <p className="font-bold tracking-[-0.02em]">远图管理台</p>
                 <p className="mt-0.5 text-[10px] font-semibold uppercase tracking-[0.15em] text-white/48">
                   Operations
                 </p>
@@ -5124,7 +5477,7 @@ export function AdminPortal({
                 <div className="flex items-center gap-2.5">
                   <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#d6f0e5] font-black text-[#123f31]">集</div>
                   <div>
-                    <p className="text-sm font-bold">集光任务管理端</p>
+                    <p className="text-sm font-bold">远图任务管理端</p>
                     <p className="text-[10px] text-white/45">LOCAL MOCK ENV</p>
                   </div>
                 </div>
@@ -5166,7 +5519,7 @@ export function AdminPortal({
         )}
 
         <div className="min-w-0 flex-1">
-          <header className="sticky top-0 z-30 border-b border-[#dfe4e1] bg-[#f8faf9]/95 backdrop-blur-md">
+          <header className="admin-topbar sticky top-0 z-30 border-b border-[#dfe4e1] bg-[#f8faf9]/95 backdrop-blur-md">
             <div className="flex min-h-[68px] items-center gap-3 px-4 sm:px-6 xl:px-8">
               <button
                 type="button"
@@ -5215,31 +5568,79 @@ export function AdminPortal({
         onClose={() => {
           setMessageTaskId(null);
           setMessageDraft("");
+          setMessageImage(null);
         }}
         footer={
-          <div className="flex w-full gap-2">
-            <input
-              value={messageDraft}
-              onChange={(event) => setMessageDraft(event.target.value)}
-              onKeyDown={(event) => {
-                if (event.key === "Enter" && !event.shiftKey) {
-                  event.preventDefault();
-                  sendAdminTaskMessage();
+          <div className="w-full space-y-2">
+            {messageImage ? (
+              <div className="flex items-center gap-3 rounded-xl border border-[#d8e1dd] bg-[#f5f8f7] p-2.5">
+                <img
+                  src={messageImage.url}
+                  alt={messageImage.name}
+                  className="h-12 w-12 rounded-lg object-cover"
+                />
+                <span className="min-w-0 flex-1 truncate text-xs font-semibold text-[#40534a]">
+                  {messageImage.name}
+                </span>
+                <button
+                  type="button"
+                  aria-label="移除待发送图片"
+                  onClick={() => setMessageImage(null)}
+                  className="rounded-lg p-2 text-[#76837d] hover:bg-white hover:text-[#a33a33]"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+            ) : null}
+            <div className="flex w-full gap-2">
+              <label className="flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-xl border border-[#d7ddd9] bg-white text-[#52615b] transition hover:bg-[#f3f6f4]">
+                <span className="sr-only">添加图片</span>
+                <ImagePlus className="h-5 w-5" />
+                <input
+                  type="file"
+                  accept="image/png,image/jpeg,image/webp,image/gif"
+                  className="sr-only"
+                  onChange={(event) => {
+                    const file = event.target.files?.[0];
+                    event.target.value = "";
+                    if (!file) return;
+                    void readAdminMessageImage(file)
+                      .then(setMessageImage)
+                      .catch((error: Error) =>
+                        setToast({
+                          tone: "danger",
+                          title: "图片无法添加",
+                          detail: error.message,
+                        }),
+                      );
+                  }}
+                />
+              </label>
+              <input
+                value={messageDraft}
+                onChange={(event) => setMessageDraft(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter" && !event.shiftKey) {
+                    event.preventDefault();
+                    sendAdminTaskMessage();
+                  }
+                }}
+                className={cn(inputClass, "min-w-0 flex-1")}
+                placeholder="输入发给接单人员的消息"
+                aria-label="任务私信内容"
+              />
+              <button
+                type="button"
+                className={buttonStyles.primary}
+                disabled={
+                  (!messageDraft.trim() && !messageImage) || !onSendTaskMessage
                 }
-              }}
-              className={cn(inputClass, "min-w-0 flex-1")}
-              placeholder="输入发给接单人员的消息"
-              aria-label="任务私信内容"
-            />
-            <button
-              type="button"
-              className={buttonStyles.primary}
-              disabled={!messageDraft.trim() || !onSendTaskMessage}
-              onClick={sendAdminTaskMessage}
-            >
-              <Send className="h-4 w-4" />
-              发送
-            </button>
+                onClick={sendAdminTaskMessage}
+              >
+                <Send className="h-4 w-4" />
+                发送
+              </button>
+            </div>
           </div>
         }
       >
@@ -5268,7 +5669,17 @@ export function AdminPortal({
                     >
                       {message.senderName}
                     </p>
-                    <p className="mt-1 text-sm leading-6">{message.body}</p>
+                    {message.attachment ? (
+                      <img
+                        src={message.attachment.url}
+                        alt={message.attachment.name}
+                        className="mt-2 max-h-64 w-full rounded-xl object-cover"
+                      />
+                    ) : null}
+                    {message.body &&
+                    (!message.attachment || message.body !== "图片") ? (
+                      <p className="mt-1 text-sm leading-6">{message.body}</p>
+                    ) : null}
                     <p
                       className={cn(
                         "mt-1.5 text-[10px]",
@@ -6247,6 +6658,7 @@ export function AdminPortal({
         onClose={() => {
           setReviewAction(null);
           setActiveReviewTarget(null);
+          setReviewAttachment(null);
         }}
         footer={
           <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
@@ -6256,6 +6668,7 @@ export function AdminPortal({
               onClick={() => {
                 setReviewAction(null);
                 setActiveReviewTarget(null);
+                setReviewAttachment(null);
               }}
             >
               取消
@@ -6338,6 +6751,57 @@ export function AdminPortal({
                   onChange={(event) => setReviewForm((current) => ({ ...current, reason: event.target.value }))}
                   placeholder="提供创作者可理解且可申诉的具体说明"
                 />
+              </Field>
+              <Field
+                label="驳回说明附件"
+                hint="可上传 PDF、DOC、TXT、ZIP 或图片，单个文件不超过 10 MB。"
+              >
+                <div className="rounded-xl border border-dashed border-[#c9d5d0] bg-[#f8faf9] p-4">
+                  {reviewAttachment ? (
+                    <div className="flex items-center gap-3">
+                      <FileCheck2 className="h-5 w-5 shrink-0 text-[#26705a]" />
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate text-sm font-semibold text-[#34463d]">
+                          {reviewAttachment.name}
+                        </p>
+                        <p className="mt-1 text-xs text-[#7a8681]">
+                          {formatUploadSize(reviewAttachment.size)} · 将随驳回结论一并保留
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        className={cn(buttonStyles.quiet, "min-h-9 px-3 text-[#9b3630]")}
+                        onClick={() => setReviewAttachment(null)}
+                      >
+                        移除
+                      </button>
+                    </div>
+                  ) : (
+                    <label className="flex min-h-20 cursor-pointer flex-col items-center justify-center rounded-lg text-center text-[#5c6b64] transition hover:bg-white">
+                      <UploadCloud className="h-6 w-6 text-[#2f735e]" />
+                      <span className="mt-2 text-sm font-semibold">选择说明文件</span>
+                      <input
+                        type="file"
+                        accept=".pdf,.doc,.docx,.txt,.zip,image/png,image/jpeg"
+                        className="sr-only"
+                        onChange={(event) => {
+                          const file = event.target.files?.[0];
+                          event.target.value = "";
+                          if (!file) return;
+                          if (file.size > 10 * 1024 * 1024) {
+                            setReviewError("驳回说明附件不能超过 10 MB。");
+                            return;
+                          }
+                          setReviewError("");
+                          setReviewAttachment({
+                            name: file.name,
+                            size: file.size,
+                          });
+                        }}
+                      />
+                    </label>
+                  )}
+                </div>
               </Field>
             </>
           )}

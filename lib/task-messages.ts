@@ -1,5 +1,11 @@
 export type TaskMessageSender = "creator" | "admin";
 
+export interface TaskMessageImage {
+  kind: "image";
+  name: string;
+  url: string;
+}
+
 export interface TaskMessage {
   id: string;
   taskId: string;
@@ -7,6 +13,7 @@ export interface TaskMessage {
   senderName: string;
   body: string;
   sentAt: string;
+  attachment?: TaskMessageImage;
 }
 
 export interface SendTaskMessageInput {
@@ -14,6 +21,7 @@ export interface SendTaskMessageInput {
   sender: TaskMessageSender;
   senderName: string;
   body: string;
+  attachment?: TaskMessageImage;
 }
 
 export const initialTaskMessages: readonly TaskMessage[] = [

@@ -146,7 +146,18 @@ video {
 }
 
 .product-shell {
+  --shell-header-height: 66px;
   min-height: 100vh;
+}
+
+.client-topbar,
+.admin-topbar {
+  top: var(--shell-header-height) !important;
+}
+
+.admin-sidebar {
+  top: var(--shell-header-height) !important;
+  height: calc(100dvh - var(--shell-header-height)) !important;
 }
 
 .global-header {
