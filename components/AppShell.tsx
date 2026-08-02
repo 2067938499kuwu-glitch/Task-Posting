@@ -4,16 +4,10 @@ import {
   Bell,
   Check,
   ChevronDown,
-  FlaskConical,
-  Globe2,
-  PanelLeftClose,
-  PanelLeftOpen,
-  RotateCcw,
-  Settings2,
   ShieldCheck,
   X,
 } from "lucide-react";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 import {
   AdminPortal,
   type AdminAuditEvent,
@@ -132,25 +126,13 @@ export function AppShell() {
   const [locale, setLocale] = useState<SupportedLocale>(defaultLocale);
   const [role, setRole] = useState<DemoRole>("demo_all_access");
   const [roleMenuOpen, setRoleMenuOpen] = useState(false);
-  const [developerOpen, setDeveloperOpen] = useState(false);
   const [mockFlags, setMockFlags] = useState<MockFlags>(defaultFlags);
   const [toasts, setToasts] = useState<Toast[]>([]);
   const [sessionAudits, setSessionAudits] = useState<AdminAuditEvent[]>([]);
   const [taskMessages, setTaskMessages] = useState<TaskMessage[]>([
     ...initialTaskMessages,
   ]);
-  const [auditCount, setAuditCount] = useState(18);
   const nextToastId = useRef(0);
-  const [timeZoneLabel, setTimeZoneLabel] = useState("Asia/Shanghai");
-
-  useEffect(() => {
-    const timer = window.setTimeout(() => {
-      setTimeZoneLabel(
-        Intl.DateTimeFormat().resolvedOptions().timeZone || "Asia/Shanghai",
-      );
-    }, 0);
-    return () => window.clearTimeout(timer);
-  }, []);
 
   const currentRole = useMemo(
     () => roles.find((item) => item.value === role) ?? roles[0],
@@ -194,7 +176,6 @@ export function AppShell() {
     ) => {
       const id = ++nextToastId.current;
       setToasts((items) => [...items.slice(-2), { id, title, detail, tone }]);
-      setAuditCount((count) => count + 1);
       if (recordSessionAudit) {
         setSessionAudits((events) => [
           {
@@ -241,10 +222,6 @@ export function AppShell() {
     );
   };
 
-  const setFlag = <K extends keyof MockFlags>(key: K, value: MockFlags[K]) => {
-    setMockFlags((flags) => ({ ...flags, [key]: value }));
-  };
-
   return (
     <div className={`product-shell surface-${surface}`}>
       <a className="skip-link" href="#main-content">
@@ -279,14 +256,6 @@ export function AppShell() {
         </nav>
 
         <div className="global-actions">
-          <span className="mock-stamp">
-            <FlaskConical size={14} aria-hidden="true" />
-            {t(locale, "mockEnvironment")}
-          </span>
-          <span className="timezone-label" title={t(locale, "timezone")}>
-            <Globe2 size={15} aria-hidden="true" />
-            {timeZoneLabel}
-          </span>
           <label className="locale-control">
             <span className="sr-only">{t(locale, "localeLabel")}</span>
             <select
@@ -372,21 +341,6 @@ export function AppShell() {
         </div>
       </header>
 
-      <div className="demo-disclaimer" role="note">
-        <ShieldCheck size={16} aria-hidden="true" />
-        <span>
-          {t(locale, "mockDisclaimer")}
-        </span>
-        {role === "demo_all_access" &&
-          mockFlags.currentCreatorId === "creator-demo-all" && (
-          <span className="demo-account-chip">
-            <Check size={13} aria-hidden="true" />
-            creator-demo-all · 全权限已开启
-          </span>
-          )}
-        <span className="audit-counter">本次会话审计事件 {auditCount}</span>
-      </div>
-
       <main id="main-content">
         {surface === "client" ? (
           <ClientPortal
@@ -421,191 +375,6 @@ export function AppShell() {
         )}
       </main>
 
-      <button
-        className={`developer-fab ${developerOpen ? "is-open" : ""}`}
-        type="button"
-        onClick={() => setDeveloperOpen((open) => !open)}
-        aria-expanded={developerOpen}
-        aria-controls="developer-panel"
-      >
-        {developerOpen ? <PanelLeftClose size={18} /> : <PanelLeftOpen size={18} />}
-        <span>
-          {developerOpen
-            ? locale === "zh-CN"
-              ? "收起演示面板"
-              : "Close controls"
-            : t(locale, "developerDemo")}
-        </span>
-      </button>
-
-      <aside
-        className={`developer-panel ${developerOpen ? "is-open" : ""}`}
-        id="developer-panel"
-        aria-hidden={!developerOpen}
-        inert={!developerOpen}
-      >
-        <div className="developer-panel-head">
-          <div>
-            <span className="eyebrow">
-              <Settings2 size={14} />
-              Developer demo
-            </span>
-            <h2>Mock 结果切换</h2>
-            <p>仅影响本地演示；业务页面不会显示技术调试信息。</p>
-          </div>
-          <button
-            type="button"
-            className="icon-button"
-            aria-label="关闭开发者面板"
-            onClick={() => setDeveloperOpen(false)}
-          >
-            <X size={19} />
-          </button>
-        </div>
-
-        <div className="mock-control-list">
-          <MockSegment
-            label="创作者场景"
-            value={mockFlags.currentCreatorId}
-            options={[
-              ["creator-demo-all", "全权限演示账号"],
-              ["creator-001", "未评级 / KYC"],
-              ["creator-002", "一星 / 申诉"],
-              ["creator-003", "三星 / 创作"],
-              ["creator-004", "五星 / 提现"],
-              ["creator-005", "限制接单"],
-              ["creator-006", "冻结账号"],
-            ]}
-            onChange={(value) => {
-              setFlag("currentCreatorId", value);
-              if (value === "creator-demo-all") {
-                setRole("demo_all_access");
-              } else if (role === "demo_all_access") {
-                setRole("creator");
-              }
-            }}
-          />
-          <MockSegment
-            label="多人邀请结果"
-            value={mockFlags.inviteOutcome}
-            options={[
-              ["success", "当前用户锁定"],
-              ["claimed", "已被他人领取"],
-            ]}
-            onChange={(value) => setFlag("inviteOutcome", value as MockFlags["inviteOutcome"])}
-          />
-          <MockSegment
-            label="剧本访问权限"
-            value={mockFlags.scriptAccess}
-            options={[
-              ["active", "有效"],
-              ["expired", "已过期"],
-              ["frozen", "账号冻结"],
-            ]}
-            onChange={(value) => setFlag("scriptAccess", value as MockFlags["scriptAccess"])}
-          />
-          <MockSegment
-            label="作品上传结果"
-            value={mockFlags.uploadResult}
-            options={[
-              ["success", "扫描通过"],
-              ["failed", "扫描失败"],
-              ["duplicate", "重复提交"],
-            ]}
-            onChange={(value) => setFlag("uploadResult", value as MockFlags["uploadResult"])}
-          />
-          <MockSegment
-            label="新人入驻审核"
-            value={mockFlags.onboardingReview}
-            options={[
-              ["pending", "待审核"],
-              ["supplement", "补充材料"],
-              ["approved", "已通过"],
-              ["rejected", "已拒绝"],
-            ]}
-            onChange={(value) =>
-              setFlag("onboardingReview", value as MockFlags["onboardingReview"])
-            }
-          />
-          <MockSegment
-            label="身份验证"
-            value={mockFlags.kycResult}
-            options={[
-              ["passed", "通过"],
-              ["pending", "待复核"],
-              ["restricted", "地区受限"],
-            ]}
-            onChange={(value) => setFlag("kycResult", value as MockFlags["kycResult"])}
-          />
-          <MockSegment
-            label="钱包风险"
-            value={mockFlags.walletRisk}
-            options={[
-              ["low", "低风险"],
-              ["high", "高风险拦截"],
-            ]}
-            onChange={(value) => setFlag("walletRisk", value as MockFlags["walletRisk"])}
-          />
-          <MockSegment
-            label="模拟链上结果"
-            value={mockFlags.chainResult}
-            options={[
-              ["success", "成功"],
-              ["timeout", "超时"],
-              ["failed", "失败"],
-              ["unknown", "状态未知"],
-            ]}
-            onChange={(value) => setFlag("chainResult", value as MockFlags["chainResult"])}
-          />
-
-          <label className="mock-toggle">
-            <span>
-              <strong>重复链上回调</strong>
-              <small>验证幂等，不重复记账</small>
-            </span>
-            <input
-              type="checkbox"
-              checked={mockFlags.duplicateCallback}
-              onChange={(event) => setFlag("duplicateCallback", event.target.checked)}
-            />
-            <span className="toggle-track" aria-hidden="true" />
-          </label>
-          <label className="mock-toggle">
-            <span>
-              <strong>模拟越权拒绝</strong>
-              <small>记录被拒操作与角色</small>
-            </span>
-            <input
-              type="checkbox"
-              checked={mockFlags.permissionDenied}
-              onChange={(event) => setFlag("permissionDenied", event.target.checked)}
-            />
-            <span className="toggle-track" aria-hidden="true" />
-          </label>
-        </div>
-
-        <button
-          className="button button-secondary button-block"
-          type="button"
-          onClick={() => {
-            setMockFlags(defaultFlags);
-            notify("Mock 结果已重置", "已恢复推荐演示路径。");
-          }}
-        >
-          <RotateCcw size={16} />
-          重置推荐场景
-        </button>
-      </aside>
-
-      {developerOpen && (
-        <button
-          className="drawer-backdrop"
-          type="button"
-          aria-label="关闭开发者面板"
-          onClick={() => setDeveloperOpen(false)}
-        />
-      )}
-
       <div className="toast-stack" aria-live="polite" aria-atomic="true">
         {toasts.map((toast) => (
           <div className={`toast toast-${toast.tone ?? "success"}`} key={toast.id}>
@@ -629,35 +398,5 @@ export function AppShell() {
         ))}
       </div>
     </div>
-  );
-}
-
-function MockSegment({
-  label,
-  value,
-  options,
-  onChange,
-}: {
-  label: string;
-  value: string;
-  options: Array<[string, string]>;
-  onChange: (value: string) => void;
-}) {
-  return (
-    <fieldset className="mock-segment">
-      <legend>{label}</legend>
-      <div>
-        {options.map(([optionValue, optionLabel]) => (
-          <button
-            type="button"
-            key={optionValue}
-            className={optionValue === value ? "is-active" : ""}
-            onClick={() => onChange(optionValue)}
-          >
-            {optionLabel}
-          </button>
-        ))}
-      </div>
-    </fieldset>
   );
 }

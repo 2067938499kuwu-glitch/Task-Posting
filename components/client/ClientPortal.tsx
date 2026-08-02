@@ -144,6 +144,7 @@ interface TaskView {
   reward: number;
   deadline: string;
   deliveryAt: string;
+  publishedAt: string;
   applicants: number;
   minStars: number;
   assignedTo: string;
@@ -213,7 +214,10 @@ const NAV_ITEMS: Array<{
 ];
 
 const PRIMARY_NAV_ITEMS = NAV_ITEMS.filter(
-  (item) => item.id !== "rating",
+  (item) =>
+    item.id !== "rating" &&
+    item.id !== "account" &&
+    item.id !== "messages",
 );
 
 const ACTIVE_TASK_STATUSES = ["已分配", "创作中", "已提交", "审核中", "返修中", "申诉中"];
@@ -402,6 +406,7 @@ function normalizeTasks(values: unknown): TaskView[] {
       reward: readNumber(reward, ["amount"], readNumber(item, ["reward", "rewardAmount", "amount"], 0)),
       deadline: readString(item, ["deadline", "applicationDeadline", "applyBy"], "2026-08-20T12:00:00Z"),
       deliveryAt: readString(item, ["deliveryAt", "deliveryDeadline", "dueAt"], "2026-08-28T12:00:00Z"),
+      publishedAt: readString(item, ["publishedAt", "createdAt"], "2026-07-28T00:00:00.000Z"),
       applicants: readNumber(item, ["applicants", "applicantCount", "applicationCount"], 0),
       minStars: readNumber(item, ["minStars", "minimumStars", "minimumRating"], 0),
       assignedTo: readString(item, ["assignedTo", "assignedCreatorId", "creatorId"], ""),
@@ -806,14 +811,128 @@ function Dialog({
   );
 }
 
-function MockNotice({ children }: { children?: ReactNode }) {
+function TaskDetailPage({
+  task,
+  timeZone,
+  backLabel,
+  onBack,
+  action,
+  alert,
+}: {
+  task: TaskView;
+  timeZone: string;
+  backLabel: string;
+  onBack: () => void;
+  action?: ReactNode;
+  alert?: ReactNode;
+}) {
+  const remainingDays = Math.max(
+    0,
+    Math.ceil((Date.parse(task.deadline) - DEMO_NOW_MS) / 86_400_000),
+  );
+  const remainingText =
+    task.status === "申请中" ? `报名剩余 ${remainingDays} 天` : "任务状态已更新";
   return (
-    <div className="client-mock-notice flex gap-3 rounded-xl border border-[#cbded8] bg-[#f2f8f6] px-4 py-3 text-sm text-[#315d53]">
-      <Info className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
-      <p className="leading-5">
-        <strong className="font-semibold">演示环境</strong>
-        {children ?? "：页面中的身份验证、风险检查、文件扫描和链上交易均为 Mock，不会连接真实外部服务。"}
-      </p>
+    <div>
+      <button
+        type="button"
+        onClick={onBack}
+        className="mb-5 inline-flex min-h-10 items-center gap-2 rounded-lg px-2 text-sm font-semibold text-[#48645e] transition hover:bg-white hover:text-[#153e35] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2b7667]"
+      >
+        <ArrowLeft className="h-4 w-4" aria-hidden />
+        {backLabel}
+      </button>
+
+      <Surface className="overflow-hidden">
+        <div className="p-6 sm:p-8">
+          <h2 className="text-2xl font-bold tracking-[-0.02em] text-[#183b32]">{task.title}</h2>
+          <p className="mt-3 flex flex-wrap gap-x-5 gap-y-1 text-xs text-[#74837f]">
+            <span>{task.applicants} 人报名</span>
+            <span>{formatDate(task.publishedAt, timeZone)} 发布</span>
+            <span>商单编号：{task.id}</span>
+          </p>
+          <span className="mt-4 inline-flex items-center gap-1.5 rounded-lg bg-[#e8f1ee] px-3 py-1.5 text-xs font-bold text-[#285c50]">
+            <CalendarDays className="h-3.5 w-3.5" aria-hidden />
+            {task.status} · {remainingText}
+          </span>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-x-8 gap-y-4 border-t border-[#e2e9e7] bg-[#f8faf9] px-6 py-5 sm:px-8">
+          <div className="grid gap-1">
+            <span className="text-xs text-[#74837f]">报名截止日期</span>
+            <strong className="text-base font-bold text-[#1d4037]">
+              {formatDate(task.deadline, timeZone)}
+            </strong>
+          </div>
+          <div className="grid gap-1 border-l border-[#d8e3df] pl-8">
+            <span className="text-xs text-[#74837f]">交付日期</span>
+            <strong className="text-base font-bold text-[#1d4037]">
+              {formatDate(task.deliveryAt, timeZone)}
+            </strong>
+          </div>
+          <div className="grid gap-1 border-l border-[#d8e3df] pl-8">
+            <span className="text-xs text-[#74837f]">预算</span>
+            <strong className="text-base font-bold text-[#174d40]">{formatMoney(task.reward)}</strong>
+          </div>
+          <div className="ml-auto flex flex-col items-end gap-2">{action}</div>
+        </div>
+      </Surface>
+
+      {alert}
+
+      <Surface className="mt-5 overflow-hidden">
+        <div className="divide-y divide-[#e5ebe9] p-6 sm:p-8">
+          <section className="pb-6">
+            <h3 className="text-base font-bold text-[#173b32]">商单详情</h3>
+            <ol className="mt-3 list-decimal space-y-2 pl-5 text-sm leading-6 text-[#566a65]">
+              <li>项目名称：{task.title}。{task.summary}</li>
+              <li>试稿要求：按照任务说明提交指定试稿内容，展示对题材的理解与执行思路。</li>
+              <li>计费方式：公开预算 {formatMoney(task.reward)}，完成验收后按约结算。</li>
+              <li>
+                任务阶段：报名后按要求完成内容交付，交付截止{" "}
+                {formatDate(task.deliveryAt, timeZone)}。
+              </li>
+            </ol>
+          </section>
+          <section className="py-6">
+            <h3 className="text-base font-bold text-[#173b32]">交付要求</h3>
+            <ol className="mt-3 list-decimal space-y-2 pl-5 text-sm leading-6 text-[#566a65]">
+              <li>
+                在 {formatDate(task.deliveryAt, timeZone)} 前完成任务要求的全部内容并提交可审核文件。
+              </li>
+              <li>
+                交付物格式：{task.deliveryFormats.join("、")}；每次提交应保持文件结构完整，并按照运营反馈进行修改。
+              </li>
+              <li>需保留源文件与素材授权证明，历史版本不可覆盖。</li>
+            </ol>
+          </section>
+          <section className="py-6">
+            <h3 className="text-base font-bold text-[#173b32]">平台要求</h3>
+            <ol className="mt-3 list-decimal space-y-2 pl-5 text-sm leading-6 text-[#566a65]">
+              <li>所有产出内容需遵守法律法规、平台运营规则及版权要求。</li>
+              <li>不得提交第三方侵权素材、违法违规内容或未经授权的个人信息。</li>
+              <li>试稿通过后进入线上合同签约；合同生效且运营上传完整剧本后开放在线只读权限。</li>
+            </ol>
+          </section>
+          <section className="pt-6">
+            <h3 className="text-base font-bold text-[#173b32]">参考</h3>
+            <div className="mt-3 inline-flex items-center gap-3 rounded-xl border border-[#d8e3df] bg-[#f5f8f7] p-3 pr-5">
+              <span className="grid h-10 w-10 shrink-0 place-items-center rounded-lg bg-[#2b7667] text-white">
+                <FileText className="h-5 w-5" aria-hidden />
+              </span>
+              <span className="grid gap-0.5">
+                <strong className="text-sm font-bold text-[#2b4b43]">
+                  {task.id}_任务需求说明.docx
+                </strong>
+                <small className="text-xs text-[#7b8a85]">32.02 KB · 公开摘要版</small>
+              </span>
+            </div>
+            <p className="mt-3 text-xs leading-5 text-[#7b8a85]">
+              此页仅展示报名所需的公开摘要；完整剧本仅向最终领取人开放。
+            </p>
+          </section>
+        </div>
+      </Surface>
     </div>
   );
 }
@@ -899,175 +1018,66 @@ function TaskMarket({
       Boolean(applied[selectedTask.id]) || existingApplicationTaskIds.has(selectedTask.id);
     const canApply = rightsChecked && ndaChecked && reasons.length === 0 && !alreadyApplied;
     return (
-      <div>
-        <button
-          type="button"
-          onClick={() => setSelectedTaskId(null)}
-          className="mb-5 inline-flex min-h-10 items-center gap-2 rounded-lg px-2 text-sm font-semibold text-[#48645e] transition hover:bg-white hover:text-[#153e35] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2b7667]"
-        >
-          <ArrowLeft className="h-4 w-4" aria-hidden />
-          返回任务池
-        </button>
-        <PageHeader
-          eyebrow="公开任务详情"
-          title={selectedTask.title}
-          description="此页仅展示报名所需的公开摘要；完整剧本仅向最终领取人开放。"
-          action={<StatusBadge status={selectedTask.status} />}
-        />
-
-        <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_340px]">
-          <div className="space-y-5">
-            <Surface className="p-5 sm:p-6">
-              <div className="flex flex-wrap gap-2">
-                <StatusBadge status={selectedTask.type} />
-                <span className="rounded-full border border-[#d8e1df] px-2.5 py-1 text-xs font-semibold text-[#58706a]">
-                  最低 {selectedTask.minStars} 星
-                </span>
-                <span className="rounded-full border border-[#d8e1df] px-2.5 py-1 text-xs font-semibold text-[#58706a]">
-                  最多返修 {selectedTask.maxRevisions} 次
-                </span>
-              </div>
-              <h2 className="mt-6 text-base font-bold text-[#183a32]">任务说明</h2>
-              <p className="mt-2 whitespace-pre-line text-sm leading-7 text-[#566a65]">{selectedTask.summary}</p>
-
-              <div className="mt-6 grid gap-3 sm:grid-cols-2">
-                <div className="rounded-xl bg-[#f5f8f7] p-4">
-                  <p className="text-xs font-medium text-[#72827e]">交付物</p>
-                  <p className="mt-2 text-sm font-semibold text-[#294c43]">
-                    {selectedTask.deliveryFormats.join(" · ")}
-                  </p>
-                  <p className="mt-2 text-xs leading-5 text-[#75847f]">需保留源文件与素材授权证明，历史版本不可覆盖。</p>
-                </div>
-                <div className="rounded-xl bg-[#f5f8f7] p-4">
-                  <p className="text-xs font-medium text-[#72827e]">审核要求</p>
-                  <p className="mt-2 text-sm font-semibold text-[#294c43]">内容完整 · 技术合规 · 权利清晰</p>
-                  <p className="mt-2 text-xs leading-5 text-[#75847f]">质量评分将计入可解释的履约星级。</p>
-                </div>
-              </div>
-            </Surface>
-
-            <Surface className="overflow-hidden">
-              <div className="border-b border-[#e2e9e7] px-5 py-4 sm:px-6">
-                <h2 className="font-bold text-[#173b32]">关键条款确认</h2>
-                <p className="mt-1 text-xs text-[#74837f]">必须主动确认两项条款后，申请按钮才会启用。</p>
-              </div>
-              <div className="space-y-3 p-5 sm:p-6">
-                <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-[#dce5e2] p-4 transition hover:border-[#9bb9b1] hover:bg-[#fbfdfc]">
-                  <input
-                    type="checkbox"
-                    checked={rightsChecked}
-                    onChange={(event) => setRightsChecked(event.target.checked)}
-                    className="mt-0.5 h-4 w-4 accent-[#1c6656] focus-visible:ring-2 focus-visible:ring-[#2b7667]"
-                  />
-                  <span>
-                    <span className="block text-sm font-semibold text-[#264a41]">我已阅读并同意权利转让条款</span>
-                    <span className="mt-1 block text-xs leading-5 text-[#6d7d78]">
-                      版本 {selectedTask.rightsVersion}。审核通过后，按任务约定转让相应使用权；未经许可不得自行发布。
-                    </span>
-                  </span>
-                </label>
-                <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-[#dce5e2] p-4 transition hover:border-[#9bb9b1] hover:bg-[#fbfdfc]">
-                  <input
-                    type="checkbox"
-                    checked={ndaChecked}
-                    onChange={(event) => setNdaChecked(event.target.checked)}
-                    className="mt-0.5 h-4 w-4 accent-[#1c6656] focus-visible:ring-2 focus-visible:ring-[#2b7667]"
-                  />
-                  <span>
-                    <span className="block text-sm font-semibold text-[#264a41]">我已阅读并同意保密条款</span>
-                    <span className="mt-1 block text-xs leading-5 text-[#6d7d78]">
-                      版本 {selectedTask.ndaVersion}。不得下载、传播或向无关人员披露剧本与业务信息。
-                    </span>
-                  </span>
-                </label>
-              </div>
-            </Surface>
-          </div>
-
-          <aside className="space-y-4 xl:sticky xl:top-24 xl:self-start">
-            <Surface className="p-5">
-              <p className="text-xs font-semibold uppercase tracking-[0.12em] text-[#72827e]">任务报酬</p>
-              <p className="mt-2 text-3xl font-bold tracking-[-0.04em] text-[#173f35]">
-                {formatMoney(selectedTask.reward)}
+      <TaskDetailPage
+        task={selectedTask}
+        timeZone={timeZone}
+        backLabel="返回任务池"
+        onBack={() => setSelectedTaskId(null)}
+        alert={
+          reasons.length ? (
+            <div className="mt-5 rounded-2xl border border-[#e6c1b8] bg-[#fff5f2] p-4">
+              <p className="flex items-center gap-2 text-sm font-semibold text-[#8e4336]">
+                <ShieldAlert className="h-4 w-4" aria-hidden />
+                当前不可报名
               </p>
-              <dl className="mt-5 space-y-3 border-t border-[#e1e9e7] pt-4 text-sm">
-                <div className="flex items-start justify-between gap-4">
-                  <dt className="text-[#71817d]">报名截止</dt>
-                  <dd className="text-right font-semibold text-[#314e47]">
-                    {formatDate(selectedTask.deadline, timeZone, showUtcDetails)}
-                  </dd>
-                </div>
-                <div className="flex items-start justify-between gap-4">
-                  <dt className="text-[#71817d]">交付时间</dt>
-                  <dd className="text-right font-semibold text-[#314e47]">
-                    {formatDate(selectedTask.deliveryAt, timeZone, showUtcDetails)}
-                  </dd>
-                </div>
-                <div className="flex items-start justify-between gap-4">
-                  <dt className="text-[#71817d]">报名人数</dt>
-                  <dd className="font-semibold text-[#314e47]">{selectedTask.applicants} 人</dd>
-                </div>
-              </dl>
-              <button
-                type="button"
-                aria-pressed={showUtcDetails}
-                onClick={() => setShowUtcDetails((current) => !current)}
-                className="mt-4 min-h-9 w-full rounded-lg border border-[#d5e0dc] bg-[#f8faf9] px-3 text-xs font-semibold text-[#49655e] transition hover:border-[#9db8b0] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2b7667]"
-              >
-                {showUtcDetails ? `返回 ${timeZone} 时间` : "查看 UTC 时间"}
-              </button>
-
-              {reasons.length ? (
-                <div className="mt-5 rounded-xl border border-[#e6c1b8] bg-[#fff5f2] p-3">
-                  <p className="flex items-center gap-2 text-sm font-semibold text-[#8e4336]">
-                    <ShieldAlert className="h-4 w-4" aria-hidden />
-                    当前不可报名
-                  </p>
-                  <ul className="mt-2 space-y-1 text-xs leading-5 text-[#8d5a50]">
-                    {reasons.map((reason) => (
-                      <li key={reason}>· {reason}</li>
-                    ))}
-                  </ul>
-                </div>
-              ) : null}
-
-              <Button
-                className="mt-5 w-full"
-                disabled={!canApply}
-                onClick={() => {
-                  setApplied((current) => ({ ...current, [selectedTask.id]: true }));
-                  audit("client.task.applied", {
-                    taskId: selectedTask.id,
-                    rightsVersion: selectedTask.rightsVersion,
-                    ndaVersion: selectedTask.ndaVersion,
-                  });
-                  onApplicationCreated(selectedTask.id);
-                  notify(
-                    `报名已提交；入选后请在 ${formatDate(selectedTask.deliveryAt, timeZone)} 前提交试稿。`,
-                  );
-                }}
-              >
-                {alreadyApplied ? (
-                  <>
-                    <CheckCircle2 className="h-4 w-4" aria-hidden />
-                    已报名
-                  </>
-                ) : (
-                  "立即报名"
-                )}
-              </Button>
+              <ul className="mt-2 space-y-1 text-xs leading-5 text-[#8d5a50]">
+                {reasons.map((reason) => (
+                  <li key={reason}>· {reason}</li>
+                ))}
+              </ul>
+            </div>
+          ) : null
+        }
+        action={
+          <>
+            <Button
+              disabled={!canApply}
+              onClick={() => {
+                setApplied((current) => ({ ...current, [selectedTask.id]: true }));
+                audit("client.task.applied", {
+                  taskId: selectedTask.id,
+                  rightsVersion: selectedTask.rightsVersion,
+                  ndaVersion: selectedTask.ndaVersion,
+                });
+                onApplicationCreated(selectedTask.id);
+                notify(
+                  `报名已提交；入选后请在 ${formatDate(selectedTask.deliveryAt, timeZone)} 前提交试稿。`,
+                );
+              }}
+            >
               {alreadyApplied ? (
-                <p className="mt-2 text-center text-xs text-[#4f7168]">
-                  报名已登记；入选后请在 {formatDate(selectedTask.deliveryAt, timeZone)} 前提交试稿
+                <>
+                  <CheckCircle2 className="h-4 w-4" aria-hidden />
+                  已报名
+                </>
+              ) : (
+                "立即报名"
+              )}
+            </Button>
+            {alreadyApplied ? (
+              <div className="mt-3 rounded-xl border border-[#f0d78c] bg-[#fffae6] px-4 py-3">
+                <p className="flex items-center gap-2 text-sm font-bold text-[#8a6d20]">
+                  <Clock3 className="h-4 w-4" aria-hidden />
+                  试稿截止时间：{formatDate(selectedTask.deliveryAt, timeZone)}
                 </p>
-              ) : !rightsChecked || !ndaChecked ? (
-                <p className="mt-2 text-center text-xs text-[#7b8884]">请先确认权利转让与保密条款</p>
-              ) : null}
-            </Surface>
-            <MockNotice>：申请与资格校验仅改变本地演示状态，不发送真实通知。</MockNotice>
-          </aside>
-        </div>
-      </div>
+                <p className="mt-1 text-xs text-[#8a7728]">
+                  入选后请务必在截止时间前提交试稿内容，逾期视为自动放弃
+                </p>
+              </div>
+            ) : null}
+          </>
+        }
+      />
     );
   }
 
@@ -1161,7 +1171,25 @@ function TaskMarket({
             return (
               <article
                 key={task.id}
-                className="client-task-card group flex min-h-[286px] flex-col rounded-2xl border border-[#dbe5e2] bg-white p-5 shadow-[0_1px_2px_rgba(16,54,45,.04)] transition duration-200 hover:-translate-y-0.5 hover:border-[#aac1bb] hover:shadow-[0_10px_28px_rgba(31,72,62,.08)]"
+                role="button"
+                tabIndex={0}
+                aria-label={`查看任务详情：${task.title}`}
+                onClick={() => {
+                  setSelectedTaskId(task.id);
+                  setRightsChecked(false);
+                  setNdaChecked(false);
+                  audit("client.task.viewed", { taskId: task.id });
+                }}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter" || event.key === " ") {
+                    event.preventDefault();
+                    setSelectedTaskId(task.id);
+                    setRightsChecked(false);
+                    setNdaChecked(false);
+                    audit("client.task.viewed", { taskId: task.id });
+                  }
+                }}
+                className="client-task-card group flex min-h-[286px] cursor-pointer flex-col rounded-2xl border border-[#dbe5e2] bg-white p-5 shadow-[0_1px_2px_rgba(16,54,45,.04)] transition duration-200 hover:-translate-y-0.5 hover:border-[#aac1bb] hover:shadow-[0_10px_28px_rgba(31,72,62,.08)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2b7667]"
               >
                 <div className="flex items-start justify-between gap-3">
                   <div className="flex flex-wrap gap-2">
@@ -1184,22 +1212,13 @@ function TaskMarket({
                       <p>{formatDate(task.deliveryAt, timeZone)} 交付</p>
                     </div>
                   </div>
-                  <Button
-                    variant="secondary"
-                    className="mt-4 w-full group-hover:border-[#5c887e]"
-                    onClick={() => {
-                      setSelectedTaskId(task.id);
-                      setRightsChecked(false);
-                      setNdaChecked(false);
-                      audit("client.task.viewed", { taskId: task.id });
-                    }}
-                  >
-                    查看详情
-                    <ChevronRight className="h-4 w-4" aria-hidden />
-                  </Button>
                   {reasons.length ? (
-                    <p className="mt-2 truncate text-center text-xs text-[#9b574b]" title={reasons.join("；")}>
-                      暂不可报名：{reasons[0]}
+                    <p
+                      className="mt-3 flex items-center justify-center gap-1 truncate text-xs text-[#9b574b]"
+                      title={reasons.join("；")}
+                    >
+                      <ShieldAlert className="h-3.5 w-3.5 shrink-0" aria-hidden />
+                      {reasons[0]}
                     </p>
                   ) : null}
                 </div>
@@ -1237,10 +1256,10 @@ function InvitationCenter({
   onInvitationRaceLost: (taskId: string) => void;
 }) {
   const [tab, setTab] = useState("待接受");
-  const [accepting, setAccepting] = useState<InvitationView | null>(null);
+  const [viewing, setViewing] = useState<InvitationView | null>(null);
   const [localStatus, setLocalStatus] = useState<Record<string, string>>({});
   const [raceLost, setRaceLost] = useState(false);
-  const tabs = ["待接受", "已接受", "已失效", "已过期"];
+  const tabs = ["待接受", "已接受", "已拒绝", "已过期"];
   const scoped = invitationItems.filter(
     (item) =>
       item.kind === "invitation" &&
@@ -1251,14 +1270,13 @@ function InvitationCenter({
     const currentStatus = localStatus[item.id] ?? item.status;
     if (tab === "待接受") return /待|邀请中|未接受/.test(currentStatus);
     if (tab === "已接受") return /已接受|领取成功/.test(currentStatus);
-    if (tab === "已失效") return /他人领取|失效|已拒绝/.test(currentStatus);
+    if (tab === "已拒绝") return /他人领取|失效|已拒绝/.test(currentStatus);
     return /过期/.test(currentStatus);
   };
   const visible = scoped.filter(matchesTab);
 
-  function confirmAccept() {
-    if (!accepting) return;
-    const task = taskItems.find((item) => item.id === accepting.taskId);
+  function computeBlockReasons(invitation: InvitationView) {
+    const task = taskItems.find((item) => item.id === invitation.taskId);
     const blockReasons: string[] = [];
     if (role !== "creator" && role !== "super_admin") {
       blockReasons.push("当前演示角色没有接受创作者邀请的权限");
@@ -1267,8 +1285,8 @@ function InvitationCenter({
       blockReasons.push("开发者面板已模拟权限策略拒绝");
     }
     if (
-      accepting.kind !== "invitation" ||
-      !/待|邀请中|未接受/.test(localStatus[accepting.id] ?? accepting.status)
+      invitation.kind !== "invitation" ||
+      !/待|邀请中|未接受/.test(localStatus[invitation.id] ?? invitation.status)
     ) {
       blockReasons.push("该记录不是可接受的有效邀请");
     }
@@ -1290,15 +1308,21 @@ function InvitationCenter({
     }
     if (flags.accountFrozen || /冻结/.test(user.accountStatus)) blockReasons.push("账号已冻结");
     if (/限制接单/.test(user.accountStatus)) blockReasons.push("账号当前限制接单");
-    if (Date.parse(accepting.expiresAt) < DEMO_NOW_MS) blockReasons.push("邀请已过期");
+    if (Date.parse(invitation.expiresAt) < DEMO_NOW_MS) blockReasons.push("邀请已过期");
+    return { task, blockReasons };
+  }
+
+  function confirmAccept() {
+    if (!viewing) return;
+    const { blockReasons } = computeBlockReasons(viewing);
     if (blockReasons.length) {
       audit("client.invitation.permission_denied", {
-        invitationId: accepting.id,
+        invitationId: viewing.id,
         role,
         reasons: blockReasons.join("|"),
       });
       notify(blockReasons[0], "danger");
-      setAccepting(null);
+      setViewing(null);
       return;
     }
     const lost =
@@ -1310,16 +1334,16 @@ function InvitationCenter({
       setLocalStatus((current) => {
         const next = { ...current };
         invitationItems
-          .filter((item) => item.taskId === accepting.taskId)
+          .filter((item) => item.taskId === viewing.taskId)
           .forEach((item) => {
             next[item.id] = "他人领取，邀请失效";
           });
         return next;
       });
       setRaceLost(true);
-      onInvitationRaceLost(accepting.taskId);
+      onInvitationRaceLost(viewing.taskId);
       audit("client.invitation.accept_denied", {
-        invitationId: accepting.id,
+        invitationId: viewing.id,
         reason: "atomic_lock_lost",
       });
       notify("任务刚刚被其他创作者领取，本次邀请已失效。", "warning");
@@ -1327,25 +1351,84 @@ function InvitationCenter({
       setLocalStatus((current) => {
         const next = { ...current };
         invitationItems
-          .filter((item) => item.taskId === accepting.taskId)
+          .filter((item) => item.taskId === viewing.taskId)
           .forEach((item) => {
             next[item.id] =
-              item.id === accepting.id
+              item.id === viewing.id
                 ? "已接受，领取成功"
                 : "他人领取，邀请失效";
           });
         return next;
       });
       audit("client.invitation.accepted", {
-        invitationId: accepting.id,
-        taskId: accepting.taskId,
+        invitationId: viewing.id,
+        taskId: viewing.taskId,
         lock: "mock_atomic_lock",
       });
-      onInvitationAccepted(accepting.id, accepting.taskId, user.id);
+      onInvitationAccepted(viewing.id, viewing.taskId, user.id);
       notify("领取成功，任务已进入创作中。");
       setTab("已接受");
     }
-    setAccepting(null);
+    setViewing(null);
+  }
+
+  function confirmReject() {
+    if (!viewing) return;
+    setLocalStatus((current) => ({ ...current, [viewing.id]: "已拒绝" }));
+    audit("client.invitation.rejected", {
+      invitationId: viewing.id,
+      taskId: viewing.taskId,
+    });
+    notify("已拒绝该定向邀请。");
+    setViewing(null);
+  }
+
+  if (viewing) {
+    const { task, blockReasons } = computeBlockReasons(viewing);
+    const itemStatus = localStatus[viewing.id] ?? viewing.status;
+    const stillPending = /待|邀请中|未接受/.test(itemStatus);
+    const canAccept = stillPending && blockReasons.length === 0;
+    if (!task) return null;
+    return (
+      <TaskDetailPage
+        task={task}
+        timeZone={timeZone}
+        backLabel="返回邀请列表"
+        onBack={() => setViewing(null)}
+        alert={
+          blockReasons.length ? (
+            <div className="mt-5 rounded-2xl border border-[#e6c1b8] bg-[#fff5f2] p-4">
+              <p className="flex items-center gap-2 text-sm font-semibold text-[#8e4336]">
+                <ShieldAlert className="h-4 w-4" aria-hidden />
+                当前不可接收
+              </p>
+              <ul className="mt-2 space-y-1 text-xs leading-5 text-[#8d5a50]">
+                {blockReasons.map((reason) => (
+                  <li key={reason}>· {reason}</li>
+                ))}
+              </ul>
+            </div>
+          ) : null
+        }
+        action={
+          stillPending ? (
+            <div className="flex flex-wrap justify-end gap-2">
+              <Button variant="secondary" onClick={confirmReject}>
+                拒绝
+              </Button>
+              <Button disabled={!canAccept} onClick={confirmAccept}>
+                <LockKeyhole className="h-4 w-4" aria-hidden />
+                接收邀请
+              </Button>
+            </div>
+          ) : (
+            <span className="rounded-lg bg-[#f2f5f4] px-3 py-2 text-xs font-semibold text-[#768681]">
+              记录已归档
+            </span>
+          )
+        }
+      />
+    );
   }
 
   return (
@@ -1424,8 +1507,8 @@ function InvitationCenter({
                         </div>
                       </div>
                       {invitation.kind === "invitation" && /待|邀请中|未接受/.test(itemStatus) ? (
-                        <Button className="shrink-0" onClick={() => setAccepting(invitation)}>
-                          接受邀请
+                        <Button className="shrink-0" onClick={() => setViewing(invitation)}>
+                          查看
                         </Button>
                       ) : (
                         <span className="shrink-0 rounded-lg bg-[#f2f5f4] px-3 py-2 text-xs font-semibold text-[#768681]">
@@ -1442,58 +1525,6 @@ function InvitationCenter({
           )}
         </div>
       </Surface>
-
-      <Dialog
-        open={Boolean(accepting)}
-        title="确认接受定向邀请"
-        description="确认后系统将执行一次 Mock 原子锁定。若已有其他创作者先接受，你的邀请将立即失效。"
-        onClose={() => setAccepting(null)}
-        footer={
-          <>
-            <Button variant="secondary" onClick={() => setAccepting(null)}>
-              暂不接受
-            </Button>
-            <Button onClick={confirmAccept}>
-              <LockKeyhole className="h-4 w-4" aria-hidden />
-              确认并领取
-            </Button>
-          </>
-        }
-      >
-        {accepting ? (
-          (() => {
-            const task = taskItems.find((item) => item.id === accepting.taskId);
-            return (
-              <div className="rounded-xl bg-[#f4f8f7] p-4 text-sm">
-                <div className="flex flex-wrap items-center gap-2">
-                  <StatusBadge status="定向邀请" />
-                  <span className="text-xs text-[#71817d]">{task?.type}</span>
-                </div>
-                <p className="mt-3 font-semibold text-[#244a40]">
-                  {task?.title ?? "定向设计任务"}
-                </p>
-                <p className="mt-2 line-clamp-3 leading-6 text-[#657772]">
-                  {task?.summary ?? "接受后将在任务中心查看完整试稿要求。"}
-                </p>
-                <dl className="mt-4 grid gap-3 border-t border-[#dfe8e5] pt-4 sm:grid-cols-2">
-                  <div>
-                    <dt className="text-xs text-[#71817d]">任务报酬</dt>
-                    <dd className="mt-1 font-bold text-[#285247]">
-                      {formatMoney(task?.reward ?? 0)}
-                    </dd>
-                  </div>
-                  <div>
-                    <dt className="text-xs text-[#71817d]">邀请有效期</dt>
-                    <dd className="mt-1 font-bold text-[#285247]">
-                      {formatDate(accepting.expiresAt, timeZone)}
-                    </dd>
-                  </div>
-                </dl>
-              </div>
-            );
-          })()
-        ) : null}
-      </Dialog>
     </div>
   );
 }
@@ -1960,7 +1991,6 @@ function SubmissionPage({
           action={submissionStatus}
         />
       )}
-      <MockNotice>：不会上传真实文件；仅保留浏览器内的文件名、大小与模拟哈希用于界面演示。</MockNotice>
 
       {submissionBlocked ? (
         <div role="alert" className="mt-5 flex items-start gap-3 rounded-xl border border-[#e3c2b9] bg-[#fff4f1] p-4 text-sm text-[#83483d]">
@@ -2289,7 +2319,6 @@ function ReviewAppeal({
             </Button>
             <p className="mt-3 text-xs leading-5 text-[#778681]">请只提交与审核结论相关的事实和证据。重复提交会被拦截。</p>
           </Surface>
-          <MockNotice>：复核结论与时间线均为演示数据，不触发真实通知。</MockNotice>
         </aside>
       </div>
 
@@ -2727,7 +2756,6 @@ function WalletPage({
           action={walletAction}
         />
       )}
-      <MockNotice>：无真实链上转账、KYC 或钱包风险检查。请勿输入私钥、助记词或任何真实敏感凭据。</MockNotice>
 
       {withdrawalBlockReasons.length ? (
         <div role="alert" className="mt-5 flex items-start gap-3 rounded-xl border border-[#e3c2b9] bg-[#fff4f1] p-4 text-sm text-[#83483d]">
@@ -3544,7 +3572,6 @@ function AccountEntry({
 }
 
 type PersonalCenterTab = "account" | "security" | "wallet";
-type AccountPanelTab = "overview" | "rating" | "profile";
 
 type BatchAccess = "active" | "locked" | "revoked";
 
@@ -3561,6 +3588,7 @@ interface CreativeBatchView {
   settlement: string;
   access: BatchAccess;
   script: string;
+  deliverables?: string;
   maxRevisions: number;
   revisionsUsed: number;
   reviewReasons?: readonly string[];
@@ -3573,6 +3601,7 @@ interface CreativeProjectView {
   source: "定向邀请" | "公开报名" | "平台分配";
   task: TaskView;
   batches: CreativeBatchView[];
+  fullScript: string;
 }
 
 const PERSONAL_CENTER_TABS: ReadonlyArray<{
@@ -3671,6 +3700,7 @@ function CreativeWorkspace({
             currentUnit?.deliveryDeadline ?? "2026-08-20T12:00:00Z",
           deliveryAt:
             currentUnit?.deliveryDeadline ?? "2026-08-28T12:00:00Z",
+          publishedAt: "2026-07-28T00:00:00.000Z",
           applicants: 0,
           minStars: 0,
           assignedTo: currentUnit?.assignedCreatorId ?? "",
@@ -3687,6 +3717,7 @@ function CreativeWorkspace({
           title: project.title,
           source,
           task: syntheticTask,
+          fullScript: project.fullScript,
           batches: units.map((unit) => {
             const bill = productionUnitBills.find(
               (item) => item.unitId === unit.id,
@@ -3709,7 +3740,7 @@ function CreativeWorkspace({
                 unit.assignedCreatorId === "creator-demo-all");
             const access: BatchAccess = revoked
               ? "revoked"
-              : released && assignedToCurrent
+              : assignedToCurrent
                 ? "active"
                 : "locked";
             return {
@@ -3731,6 +3762,7 @@ function CreativeWorkspace({
                 : "未生成",
               access,
               script: unit.script.fullScript,
+              deliverables: unit.deliverables,
               maxRevisions: unit.maxRevisions,
               revisionsUsed: unit.revisionsUsed,
               reviewReasons: review?.structuredReasons,
@@ -3782,6 +3814,7 @@ function CreativeWorkspace({
               ? "公开报名"
               : "平台分配",
           task,
+          fullScript: "",
           batches: [
             {
               id: "trial",
@@ -3800,7 +3833,7 @@ function CreativeWorkspace({
             },
             {
               id: "batch-1",
-              label: "一卡",
+              label: "第一阶段",
               scope: "第 1–10 集",
               status: taskClosed
                 ? "项目终止"
@@ -3817,13 +3850,13 @@ function CreativeWorkspace({
                 : trialFinished
                   ? "active"
                   : "locked",
-              script: `【一卡 · 第 1–10 集】\n本批次包含第 1 集至第 10 集，十集作为一个整体提交、审核与结算。ZIP 内请按集数建立清晰目录。\n\n${task.script}`,
+              script: `【第一阶段 · 第 1–10 集】\n本批次包含第 1 集至第 10 集，十集作为一个整体提交、审核与结算。ZIP 内请按集数建立清晰目录。\n\n${task.script}`,
               maxRevisions: task.maxRevisions,
               revisionsUsed: task.revisionsUsed,
             },
             {
               id: "batch-2",
-              label: "二卡",
+              label: "第二阶段",
               scope: "第 11–20 集",
               status: projectIndex === 1 ? "已转交" : "待放行",
               normalPrice: Math.round(basePrice * 1.08),
@@ -3832,7 +3865,7 @@ function CreativeWorkspace({
               deadline: nextDeadline,
               settlement: "未生成",
               access: projectIndex === 1 ? "revoked" : "locked",
-              script: `【二卡 · 第 11–20 集】\n本批次包含第 11 集至第 20 集。只有运营确认原作者续作并正式放行后，剧本正文才会开放。\n\n${task.script}`,
+              script: `【第二阶段 · 第 11–20 集】\n本批次包含第 11 集至第 20 集。只有运营确认原作者续作并正式放行后，剧本正文才会开放。\n\n${task.script}`,
               maxRevisions: 2,
               revisionsUsed: 0,
             },
@@ -3885,6 +3918,8 @@ function CreativeWorkspace({
   >({});
   const [appealOpen, setAppealOpen] = useState(false);
   const [appealText, setAppealText] = useState("");
+  const [contractDialogOpen, setContractDialogOpen] = useState(false);
+  const [contractChecked, setContractChecked] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
 
   const [selectedProjectId, selectedBatchId] = selectionKey.split("::");
@@ -3920,25 +3955,20 @@ function CreativeWorkspace({
     Boolean(flags.scriptAccessExpired) ||
     flags.scriptAccess === "expired" ||
     Boolean(flags.permissionDenied);
-  const contractBlocked = Boolean(
-    selectedProject &&
-      selectedBatch &&
-      selectedBatch.id !== "trial" &&
-      !signedProjectIds.has(selectedProject.id),
-  );
   const effectiveAccess: BatchAccess =
     accountBlocked || roleBlocked || notAssigned || forcedExpired
       ? "revoked"
-      : contractBlocked
-        ? "locked"
       : selectedBatch?.access ?? "locked";
+  const deadlinePassed = selectedBatch
+    ? Date.now() > new Date(selectedBatch.deadline).getTime()
+    : false;
   const accessReason =
     effectiveAccess === "active"
-      ? "本人当前批次 · 可在线查看"
+      ? deadlinePassed
+        ? "当前阶段已超过截止时间，可在线查看但不再接受提交"
+        : "各阶段按自有截止时间独立提交，可在截止前随时提交"
       : effectiveAccess === "locked"
-        ? contractBlocked
-          ? "合同尚未确认，正式制作阶段保持锁定"
-          : "后续批次尚未由运营放行"
+        ? "该阶段尚未分配给您"
         : accountBlocked
           ? "账号冻结，剧本权限已立即收回"
           : notAssigned
@@ -3949,6 +3979,7 @@ function CreativeWorkspace({
   const canSubmit = Boolean(
     selectedBatch &&
       effectiveAccess === "active" &&
+      !deadlinePassed &&
       (/已分配|创作|返修/.test(selectedBatch.status) ||
         role === "super_admin"),
   );
@@ -4225,6 +4256,16 @@ function CreativeWorkspace({
                   const task = taskItems.find(
                     (candidate) => candidate.id === application.taskId,
                   );
+                  const deadlineStr = task?.deliveryAt ?? application.expiresAt;
+                  const remainingDays = Math.ceil(
+                    (Date.parse(deadlineStr) - DEMO_NOW_MS) / 86_400_000,
+                  );
+                  const urgency =
+                    remainingDays <= 3
+                      ? "urgent"
+                      : remainingDays <= 7
+                        ? "warning"
+                        : null;
                   return (
                     <article
                       key={application.id}
@@ -4234,13 +4275,32 @@ function CreativeWorkspace({
                         <span className="rounded-full bg-[#e7f2ee] px-2.5 py-1 text-[11px] font-bold text-[#24604f]">
                           公开报名
                         </span>
-                        <StatusBadge status={application.status} />
+                        <div className="flex items-center gap-2">
+                          {urgency && (
+                            <span
+                              className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                                urgency === "urgent"
+                                  ? "bg-[#ffeae8] text-[#a8443a]"
+                                  : "bg-[#fff3dc] text-[#8a6d20]"
+                              }`}
+                            >
+                              {urgency === "urgent"
+                                ? `⚠ 仅剩 ${remainingDays} 天`
+                                : `⏳ 剩余 ${remainingDays} 天`}
+                            </span>
+                          )}
+                          <StatusBadge status={application.status} />
+                        </div>
                       </div>
                       <h3 className="mt-3 text-sm font-bold text-[#264a41]">
                         {task?.title ?? "公开任务"}
                       </h3>
-                      <p className="mt-2 text-xs text-[#70807b]">
-                        入选后请在 {formatDate(task?.deliveryAt ?? application.expiresAt, timeZone)} 前提交试稿
+                      <p className="mt-2 flex items-center gap-1.5 text-xs text-[#70807b]">
+                        <Clock3 className="h-3.5 w-3.5" aria-hidden />
+                        试稿截止：{formatDate(deadlineStr, timeZone)}
+                      </p>
+                      <p className="mt-1 text-[11px] text-[#8a8f8c]">
+                        入选后请务必在截止时间前提交试稿内容，逾期视为自动放弃
                       </p>
                     </article>
                   );
@@ -4362,6 +4422,17 @@ function CreativeWorkspace({
     formalBatches.length > 0 &&
     formalBatches.every((batch) => /通过|完成/.test(batch.status));
   const contractSigned = signedProjectIds.has(selectedProject.id);
+  const projectScriptAccess: BatchAccess = !contractSigned
+    ? "locked"
+    : accountBlocked || roleBlocked || notAssigned || forcedExpired
+      ? "revoked"
+      : "active";
+  const projectScriptReason =
+    projectScriptAccess === "active"
+      ? "合同已生效，完整剧本已开放，可直接预览全部内容"
+      : projectScriptAccess === "locked"
+        ? "合同签约后，运营将一次性上传完整剧本文件，您即可直接预览全部内容"
+        : accessReason;
   const lifecycleSteps: Array<{
     label: string;
     detail: string;
@@ -4392,8 +4463,12 @@ function CreativeWorkspace({
     },
     {
       label: "分阶段制作",
-      detail: allApproved ? "全部阶段已完成" : "按批次提交内容",
-      state: allApproved ? "done" : productionStarted ? "current" : "upcoming",
+      detail: allApproved
+        ? "全部阶段已完成"
+        : formalBatches.some((b) => /已分配|创作|提交|审核|返修/.test(b.status))
+          ? "各阶段按截止时间独立提交"
+          : "等待分配阶段任务",
+      state: allApproved ? "done" : "current",
     },
     {
       label: "全部审核",
@@ -4430,7 +4505,7 @@ function CreativeWorkspace({
       <PageHeader
         eyebrow="Task center"
         title="任务中心"
-        description="统一查看已报名与已接受的任务，并按试稿、签约、分阶段制作和审核状态继续操作。"
+        description="统一查看已报名与已接受的任务。每个制作阶段可独立提交，在截止前随时上传，无需等待其他阶段完成。"
         action={
           <button
             type="button"
@@ -4656,15 +4731,8 @@ function CreativeWorkspace({
                       <button
                         type="button"
                         onClick={() => {
-                          setSignedProjectIds((current) => {
-                            const next = new Set(current);
-                            next.add(selectedProject.id);
-                            return next;
-                          });
-                          audit("client.contract.signed", {
-                            projectId: selectedProject.id,
-                          });
-                          notify("合同已确认，正式制作阶段将在管理端放行后开放。");
+                          setContractChecked(false);
+                          setContractDialogOpen(true);
                         }}
                         className="mt-2 min-h-8 w-full rounded-lg bg-[#9a761f] px-2 text-[10px] font-bold text-white transition hover:bg-[#7e6018]"
                       >
@@ -4674,6 +4742,65 @@ function CreativeWorkspace({
                   </li>
                 ))}
               </ol>
+
+              <div className="mt-5 border-t border-[#e1e8e6] pt-5">
+                <h3 className="mb-3 text-xs font-bold uppercase tracking-[0.1em] text-[#798883]">
+                  分阶段计划
+                </h3>
+                <div className="overflow-x-auto rounded-xl border border-[#d8e3df]">
+                  <table className="w-full text-xs">
+                    <thead>
+                      <tr className="border-b border-[#e1e8e6] bg-[#f5f8f7] text-left text-[10px] font-bold uppercase tracking-[0.06em] text-[#6b7d77]">
+                        <th className="px-4 py-2.5">阶段</th>
+                        <th className="px-4 py-2.5">集数范围</th>
+                        <th className="px-4 py-2.5">提交内容</th>
+                        <th className="px-4 py-2.5">提交截止</th>
+                        <th className="px-4 py-2.5">状态</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-[#e8edeb]">
+                      {selectedProject.batches.map((batch) => (
+                        <tr
+                          key={batch.id}
+                          className={
+                            selectionKey === `${selectedProject.id}::${batch.id}`
+                              ? "bg-[#e8f1ee]"
+                              : "hover:bg-[#f9fbfa]"
+                          }
+                        >
+                          <td className="px-4 py-2.5 font-bold text-[#2c6255]">
+                            {batch.label}
+                          </td>
+                          <td className="px-4 py-2.5 text-[#5a6b65]">
+                            {batch.scope}
+                          </td>
+                          <td className="max-w-[260px] px-4 py-2.5 text-[#5a6b65]">
+                            <span className="line-clamp-2">
+                              {batch.deliverables?.trim() || "未填写"}
+                            </span>
+                          </td>
+                          <td className="px-4 py-2.5 text-[#5a6b65]">
+                            {formatDate(batch.deadline, timeZone)}
+                          </td>
+                          <td className="px-4 py-2.5">
+                            <span
+                              className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                                batch.access === "active"
+                                  ? "bg-[#d0ece2] text-[#1b6b52]"
+                                  : batch.access === "locked"
+                                    ? "bg-[#f0ece1] text-[#7a6b30]"
+                                    : "bg-[#f5e9e6] text-[#8a4b41]"
+                              }`}
+                            >
+                              {batch.status}
+                            </span>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
             </Surface>
 
             <Surface className="workbench-card workbench-script-card overflow-hidden">
@@ -4681,28 +4808,28 @@ function CreativeWorkspace({
                 <div>
                   <h2 className="flex items-center gap-2 font-bold text-[#193d34]">
                     <Eye className="h-4 w-4" aria-hidden />
-                    当前批次剧本
+                    完整剧本
                   </h2>
                   <p className="mt-1 text-xs text-[#74837f]">
-                    在线查看 · 动态水印 · 禁止下载、复制与打印
+                    签约后一次性上传 · 在线预览全部内容 · 动态水印 · 禁止下载、复制与打印
                   </p>
                 </div>
                 <StatusBadge
                   status={
-                    effectiveAccess === "active"
+                    projectScriptAccess === "active"
                       ? "权限有效"
-                      : effectiveAccess === "locked"
-                        ? "待放行"
+                      : projectScriptAccess === "locked"
+                        ? "签约后开放"
                         : "权限已收回"
                   }
                 />
               </div>
 
-              {effectiveAccess === "active" ? (
+              {projectScriptAccess === "active" ? (
                 <div
                   tabIndex={0}
                   role="document"
-                  aria-label={`${selectedBatch.label}${selectedBatch.scope}受保护剧本`}
+                  aria-label={`${selectedProject.title}完整剧本`}
                   onCopy={(event) => event.preventDefault()}
                   onCut={(event) => event.preventDefault()}
                   onContextMenu={(event) => event.preventDefault()}
@@ -4726,7 +4853,7 @@ function CreativeWorkspace({
                   <div className="relative z-0 mx-auto max-w-2xl select-none">
                     <div className="mb-7 border-b border-[#e6e0d3] pb-5">
                       <p className="text-xs font-bold uppercase tracking-[0.15em] text-[#7b7465]">
-                        Confidential script · {selectedBatch.label}
+                        Confidential script · 完整剧本
                       </p>
                       <h3 className="mt-2 text-xl font-bold text-[#332f28]">
                         {selectedProject.title}
@@ -4736,7 +4863,7 @@ function CreativeWorkspace({
                       </p>
                     </div>
                     <div className="whitespace-pre-line text-[15px] leading-8 text-[#4c483f]">
-                      {selectedBatch.script}
+                      {selectedProject.fullScript.trim() || selectedBatch.script}
                     </div>
                   </div>
                 </div>
@@ -4744,7 +4871,7 @@ function CreativeWorkspace({
                 <div className="flex min-h-[360px] flex-col items-center justify-center px-8 text-center">
                   <span
                     className={`rounded-2xl p-4 ${
-                      effectiveAccess === "locked"
+                      projectScriptAccess === "locked"
                         ? "bg-[#faf5e7] text-[#806821]"
                         : "bg-[#fff1ee] text-[#a0483a]"
                     }`}
@@ -4752,12 +4879,14 @@ function CreativeWorkspace({
                     <LockKeyhole className="h-7 w-7" aria-hidden />
                   </span>
                   <h3 className="mt-5 text-lg font-bold text-[#563f36]">
-                    {effectiveAccess === "locked"
-                      ? "后续批次尚未开放"
-                      : "剧本正文权限已收回"}
+                    {projectScriptAccess === "locked"
+                      ? "签约后可预览完整剧本"
+                      : "剧本权限已收回"}
                   </h3>
                   <p className="mt-2 max-w-md text-sm leading-6 text-[#796b65]">
-                    {accessReason}。任务、提交版本、审核、申诉及结算记录仍会保留，但页面不会加载任何剧本正文。
+                    {projectScriptAccess === "locked"
+                      ? "合同签约后，运营将一次性上传完整剧本文件，您即可直接预览全部内容。任务、提交版本、审核及结算记录不受影响。"
+                      : `${projectScriptReason}。任务、提交版本、审核、申诉及结算记录仍会保留，但页面不会加载任何剧本正文。`}
                   </p>
                   <div className="mt-5 rounded-xl border border-[#e1d6ca] bg-[#fffaf6] px-4 py-3 text-xs text-[#826d5c]">
                     权限变化已写入 Mock 剧本访问审计
@@ -4786,8 +4915,41 @@ function CreativeWorkspace({
                   <UploadCloud className="h-4 w-4" aria-hidden />
                   {selectedBatch.label}作品提交
                 </h2>
-                <p className="mt-1 text-xs text-[#778681]">
-                  {selectedBatch.scope}整理为一个 ZIP；返修会新增版本，历史提交保留。
+                <div className="mt-2 flex flex-wrap items-center gap-3">
+                  <span className="rounded-full bg-[#e8f1ee] px-3 py-1 text-xs font-bold text-[#285c50]">
+                    {selectedBatch.scope}
+                  </span>
+                  <span className="flex items-center gap-1 text-xs text-[#687570]">
+                    <Clock3 className="h-3.5 w-3.5" aria-hidden />
+                    截止：{formatDate(selectedBatch.deadline, timeZone)}
+                  </span>
+                  {(() => {
+                    const remaining = Math.ceil(
+                      (Date.parse(selectedBatch.deadline) - DEMO_NOW_MS) / 86_400_000,
+                    );
+                    return (
+                      <span
+                        className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                          remaining <= 3
+                            ? "bg-[#ffeae8] text-[#a8443a]"
+                            : remaining <= 7
+                              ? "bg-[#fff3dc] text-[#8a6d20]"
+                              : "bg-[#d0ece2] text-[#1b6b52]"
+                        }`}
+                      >
+                        {remaining <= 0
+                          ? "已逾期"
+                          : remaining <= 3
+                            ? `⚠ 仅剩 ${remaining} 天`
+                            : remaining <= 7
+                              ? `⏳ 剩余 ${remaining} 天`
+                              : `剩余 ${remaining} 天`}
+                      </span>
+                    );
+                  })()}
+                </div>
+                <p className="mt-2 text-xs text-[#778681]">
+                  整理为一个 ZIP；返修会新增版本，历史提交保留。
                 </p>
               </div>
 
@@ -5273,6 +5435,129 @@ function CreativeWorkspace({
           </aside>
         </div>
       </div>
+
+      <Dialog
+        open={contractDialogOpen}
+        title="创作合同"
+        description={`${selectedProject.title} · ${selectedProject.task.id}`}
+        onClose={() => {
+          setContractDialogOpen(false);
+          setContractChecked(false);
+        }}
+        footer={
+          <>
+            <Button
+              variant="secondary"
+              onClick={() => {
+                setContractDialogOpen(false);
+                setContractChecked(false);
+              }}
+            >
+              取消
+            </Button>
+            <Button
+              disabled={!contractChecked}
+              onClick={() => {
+                setSignedProjectIds((current) => {
+                  const next = new Set(current);
+                  next.add(selectedProject.id);
+                  return next;
+                });
+                audit("client.contract.signed", {
+                  projectId: selectedProject.id,
+                });
+                setContractDialogOpen(false);
+                setContractChecked(false);
+                notify(
+                  "合同签约完成！管理端将上传完整剧本后可开始分阶段制作",
+                );
+              }}
+            >
+              确认签约
+            </Button>
+          </>
+        }
+      >
+        <div className="space-y-4 text-sm leading-6 text-[#4a5f58]">
+          <div className="rounded-xl border border-[#d8e3df] bg-[#f8faf9] p-4">
+            <h3 className="text-xs font-bold uppercase tracking-[0.1em] text-[#798883]">
+              项目信息
+            </h3>
+            <div className="mt-2 grid gap-1.5">
+              <p>
+                <span className="font-semibold text-[#36574f]">项目名称：</span>
+                {selectedProject.title}
+              </p>
+              <p>
+                <span className="font-semibold text-[#36574f]">总报酬：</span>
+                {formatMoney(selectedProject.task.reward)}
+              </p>
+            </div>
+          </div>
+
+          <div className="rounded-xl border border-[#d8e3df] bg-[#f8faf9] p-4">
+            <h3 className="text-xs font-bold uppercase tracking-[0.1em] text-[#798883]">
+              权利转让条款
+            </h3>
+            <p className="mt-2 text-xs text-[#6c7d78]">
+              版本 {selectedProject.task.rightsVersion}
+            </p>
+            <ul className="mt-2 space-y-1.5 text-xs text-[#5a6b65]">
+              <li>· 创作者确认交付内容的知识产权在验收后完全转让予甲方</li>
+              <li>· 创作者保留署名权，甲方保留自行署名或匿名的权利</li>
+              <li>· 转让范围涵盖全部交付物，包括剧本正文、大纲、素材及衍生内容</li>
+              <li>· 任何一方不得在未获书面许可前将剧本内容泄露给第三方</li>
+            </ul>
+          </div>
+
+          <div className="rounded-xl border border-[#d8e3df] bg-[#f8faf9] p-4">
+            <h3 className="text-xs font-bold uppercase tracking-[0.1em] text-[#798883]">
+              保密条款
+            </h3>
+            <p className="mt-2 text-xs text-[#6c7d78]">
+              版本 {selectedProject.task.ndaVersion}
+            </p>
+            <ul className="mt-2 space-y-1.5 text-xs text-[#5a6b65]">
+              <li>· 创作者对剧本内容、任务要求及平台运营数据承担无限期保密义务</li>
+              <li>· 不得以截图、录屏、复制、下载或任何方式向第三方泄露剧本</li>
+              <li>· 项目存续期间及终止后，保密义务延续至信息进入公知领域</li>
+              <li>· 违反保密条款将承担相应法律责任并扣除全部未结算报酬</li>
+            </ul>
+          </div>
+
+          <div className="rounded-xl border border-[#d8e3df] bg-[#f8faf9] p-4">
+            <h3 className="text-xs font-bold uppercase tracking-[0.1em] text-[#798883]">
+              分阶段交付截止时间
+            </h3>
+            <div className="mt-2 text-xs text-[#5a6b65]">
+              {selectedProject.batches
+                .filter((b) => b.id !== "trial")
+                .map((b) => (
+                  <p key={b.id} className="flex justify-between py-1">
+                    <span>
+                      {b.label}（{b.scope}）
+                    </span>
+                    <span className="font-semibold text-[#36574f]">
+                      {formatDate(b.deadline, timeZone)}
+                    </span>
+                  </p>
+                ))}
+            </div>
+          </div>
+
+          <label className="flex items-start gap-3 rounded-xl border border-[#d8e3df] bg-[#f5f8f7] p-4 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={contractChecked}
+              onChange={(event) => setContractChecked(event.target.checked)}
+              className="mt-0.5 h-4 w-4 rounded border-[#bcc7c3] text-[#1f6e5a] focus:ring-[#2b7667]"
+            />
+            <span className="text-xs leading-5 text-[#4a5f58]">
+              我已阅读并同意创作合同条款
+            </span>
+          </label>
+        </div>
+      </Dialog>
 
       <Dialog
         open={messageOpen}
@@ -6037,153 +6322,366 @@ function PersonalCenter({
   );
 }
 
-function AccountRatingPanel({ user }: { user: CreatorView }) {
-  const metrics = [
-    { label: "按时交付", value: normalizedRate(user.onTimeRate) },
-    { label: "一次通过", value: normalizedRate(user.firstPassRate) },
-    { label: "质量评分", value: normalizedRate(user.qualityScore) },
-    {
-      label: "返修控制",
-      value: Math.max(0, 100 - normalizedRate(user.revisionRate)),
-    },
-  ];
+function AccountManagePanel({ shared }: { shared: SharedPageProps }) {
+  const { user, audit, notify } = shared;
+  const [currentPassword, setCurrentPassword] = useState("");
+  const [newPassword, setNewPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [passwordError, setPasswordError] = useState("");
+  const [realName, setRealName] = useState("");
+  const [idType, setIdType] = useState("身份证");
+  const [idNumber, setIdNumber] = useState("");
+  const [kycError, setKycError] = useState("");
+  const [kycSubmitted, setKycSubmitted] = useState(false);
+
+  function submitPassword(event: FormEvent) {
+    event.preventDefault();
+    if (!currentPassword) {
+      setPasswordError("请填写当前密码。");
+      return;
+    }
+    if (newPassword.length < 8) {
+      setPasswordError("新密码至少需要 8 位。");
+      return;
+    }
+    if (newPassword === currentPassword) {
+      setPasswordError("新密码不能与当前密码相同。");
+      return;
+    }
+    if (newPassword !== confirmPassword) {
+      setPasswordError("两次输入的新密码不一致。");
+      return;
+    }
+    setPasswordError("");
+    setCurrentPassword("");
+    setNewPassword("");
+    setConfirmPassword("");
+    audit("client.account.password_changed", {});
+    notify("密码已更新（Mock）。");
+  }
+
+  function submitKyc(event: FormEvent) {
+    event.preventDefault();
+    if (!realName.trim()) {
+      setKycError("请填写真实姓名。");
+      return;
+    }
+    if (idNumber.trim().length < 6) {
+      setKycError("证件号码格式不正确（Mock 校验）。");
+      return;
+    }
+    setKycError("");
+    setKycSubmitted(true);
+    audit("client.account.kyc_resubmitted", { idType });
+    notify("实名认证信息已提交，进入 Mock 复核。");
+  }
 
   return (
-    <section className="account-panel-section" aria-labelledby="account-rating-title">
-      <div className="account-panel-rating-hero">
+    <section
+      className="account-panel-section"
+      aria-labelledby="account-manage-title"
+    >
+      <div className="account-panel-section__heading">
         <div>
-          <p className="account-panel-eyebrow">Creator level</p>
-          <h2 id="account-rating-title">{user.stars || "—"} 星创作者</h2>
-          <div className="mt-2 flex gap-1" aria-label={`当前 ${user.stars} 星`}>
-            {Array.from({ length: 5 }).map((_, index) => (
-              <Star
-                key={index}
-                className={`h-4 w-4 ${
-                  index < user.stars
-                    ? "fill-[#f4bf53] text-[#f4bf53]"
-                    : "fill-[#343943] text-[#59606c]"
-                }`}
-                aria-hidden
-              />
-            ))}
-          </div>
+          <p className="account-panel-eyebrow">Account management</p>
+          <h2 id="account-manage-title">账号管理</h2>
         </div>
-        <div className="account-panel-rating-score">
-          <strong>{normalizedRate(user.qualityScore)}</strong>
-          <span>综合质量分</span>
-        </div>
+        <StatusBadge status={user.accountStatus} />
       </div>
 
-      <div className="account-panel-metrics">
-        {metrics.map((metric) => (
-          <div key={metric.label}>
-            <span className="flex items-center justify-between gap-3">
-              <span>{metric.label}</span>
-              <strong>{metric.value}%</strong>
-            </span>
-            <span className="mt-2 block h-1.5 overflow-hidden rounded-full bg-[#2b3039]">
-              <span
-                className="block h-full rounded-full bg-[#5f7cff]"
-                style={{ width: `${Math.max(4, metric.value)}%` }}
+      <div className="account-panel-subcard">
+        <p className="font-bold text-white">修改密码</p>
+        <p className="mt-1 text-xs leading-5 text-[#929aa8]">
+          建议使用字母、数字与符号组合；演示环境只模拟校验与更新。
+        </p>
+        <form onSubmit={submitPassword} className="mt-3 space-y-3">
+          <label className="block">
+            <span className="account-panel-field-label">当前密码</span>
+            <input
+              type="password"
+              value={currentPassword}
+              onChange={(event) => setCurrentPassword(event.target.value)}
+              placeholder="••••••••"
+              className="client-account-input mt-1.5 w-full"
+            />
+          </label>
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <label className="block">
+              <span className="account-panel-field-label">新密码</span>
+              <input
+                type="password"
+                value={newPassword}
+                onChange={(event) => setNewPassword(event.target.value)}
+                placeholder="至少 8 位"
+                className="client-account-input mt-1.5 w-full"
               />
-            </span>
+            </label>
+            <label className="block">
+              <span className="account-panel-field-label">确认新密码</span>
+              <input
+                type="password"
+                value={confirmPassword}
+                onChange={(event) => setConfirmPassword(event.target.value)}
+                placeholder="再次输入新密码"
+                className="client-account-input mt-1.5 w-full"
+              />
+            </label>
           </div>
-        ))}
+          {passwordError ? (
+            <p className="text-[11px] font-semibold text-[#ff8d7f]">
+              {passwordError}
+            </p>
+          ) : null}
+          <button type="submit" className="client-account-action">
+            <KeyRound className="h-3.5 w-3.5" aria-hidden />
+            保存新密码
+          </button>
+        </form>
       </div>
 
       <div className="account-panel-subcard">
         <div className="flex items-center justify-between gap-3">
           <div>
-            <p className="font-bold text-white">最近星级变化</p>
-            <p className="mt-1 text-xs text-[#929aa8]">
-              连续 5 个任务按时交付，质量评分稳定
+            <p className="font-bold text-white">实名认证</p>
+            <p className="mt-1 text-xs leading-5 text-[#929aa8]">
+              当前状态：<StatusBadge status={user.kycStatus} />
             </p>
           </div>
-          <span className="account-panel-positive">
-            {Math.max(0, user.stars - 1)} → {user.stars} 星
-          </span>
+          <BadgeCheck className="h-5 w-5 shrink-0 text-[#8fa4ff]" aria-hidden />
         </div>
-      </div>
-
-      <div className="account-panel-rule-note">
-        <FileText className="h-4 w-4 shrink-0" aria-hidden />
-        <p>
-          当前采用 Rating-2026.4。按时率、一次通过率与质量评分构成主要正向指标，
-          返修和主动放弃会影响稳定性得分。
-        </p>
+        {kycSubmitted ? (
+          <div className="account-panel-rule-note mt-3">
+            <ShieldCheck className="h-4 w-4 shrink-0" aria-hidden />
+            <p>
+              实名认证已重新提交，等待 Mock 人工复核，复核通过后状态将更新。
+            </p>
+          </div>
+        ) : (
+          <form onSubmit={submitKyc} className="mt-3 space-y-3">
+            <label className="block">
+              <span className="account-panel-field-label">真实姓名</span>
+              <input
+                value={realName}
+                onChange={(event) => setRealName(event.target.value)}
+                placeholder="与证件一致"
+                className="client-account-input mt-1.5 w-full"
+              />
+            </label>
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <label className="block">
+                <span className="account-panel-field-label">证件类型</span>
+                <select
+                  value={idType}
+                  onChange={(event) => setIdType(event.target.value)}
+                  className="client-account-input mt-1.5 w-full"
+                >
+                  <option>身份证</option>
+                  <option>护照</option>
+                  <option>驾驶证</option>
+                </select>
+              </label>
+              <label className="block">
+                <span className="account-panel-field-label">证件号码</span>
+                <input
+                  value={idNumber}
+                  onChange={(event) => setIdNumber(event.target.value)}
+                  placeholder="仅演示，请勿填真实证件"
+                  className="client-account-input mt-1.5 w-full"
+                />
+              </label>
+            </div>
+            {kycError ? (
+              <p className="text-[11px] font-semibold text-[#ff8d7f]">
+                {kycError}
+              </p>
+            ) : null}
+            <p className="text-[10px] leading-4 text-[#838d9c]">
+              演示环境仅模拟认证流程，不会上传或存储任何真实证件信息。
+            </p>
+            <button type="submit" className="client-account-action">
+              <ShieldCheck className="h-3.5 w-3.5" aria-hidden />
+              提交认证
+            </button>
+          </form>
+        )}
       </div>
     </section>
   );
 }
 
-function AccountProfilePanel({
-  user,
-  role,
+function WalletManagePanel({
+  shared,
+  withdrawalItems,
+  timeZone,
 }: {
-  user: CreatorView;
-  role: ClientPortalRole;
+  shared: SharedPageProps;
+  withdrawalItems: WithdrawalView[];
+  timeZone: string;
 }) {
-  const balance = balances.find((item) => item.creatorId === user.id);
-  const wallet = wallets.find((item) => item.creatorId === user.id);
+  const { user, role, audit, notify } = shared;
+  const isFullAccessDemo = role === "super_admin";
+  const records = withdrawalItems.filter(
+    (item) => isFullAccessDemo || !item.creatorId || item.creatorId === user.id,
+  );
+  const balanceRecord = balances.find((item) => item.creatorId === user.id);
+  const availableBalance =
+    balanceRecord?.available ?? (isFullAccessDemo ? 4280 : 0);
+  const [withdrawalEnabled, setWithdrawalEnabled] = useState(true);
+  const [amount, setAmount] = useState("320");
+  const [amountError, setAmountError] = useState("");
+  const [sessionRecords, setSessionRecords] = useState<WithdrawalView[]>([]);
+  const sessionCounter = useRef(0);
+
+  function submitWithdrawal(event: FormEvent) {
+    event.preventDefault();
+    const numeric = Number(amount);
+    if (!withdrawalEnabled) {
+      setAmountError("");
+      audit("client.wallet.withdrawal_disabled", { amount });
+      notify("提现未开启，请先在提现设置中开启。", "danger");
+      return;
+    }
+    if (!Number.isFinite(numeric) || numeric <= 0) {
+      setAmountError("请输入有效的提现金额。");
+      return;
+    }
+    if (numeric > availableBalance) {
+      setAmountError(`超过可用余额 ${formatMoney(availableBalance)}。`);
+      return;
+    }
+    setAmountError("");
+    sessionCounter.current += 1;
+    const next: WithdrawalView = {
+      id: `withdrawal-session-${sessionCounter.current}`,
+      creatorId: user.id,
+      amount: numeric,
+      network: "Polygon",
+      walletAddress: "0x••••••••••••",
+      status: "提现审核中",
+      requestedAt: new Date().toISOString(),
+      txHash: "",
+    };
+    setSessionRecords((current) => [next, ...current]);
+    audit("client.wallet.withdrawal_requested", { amount: numeric });
+    notify(`已提交 ${formatMoney(numeric)} 提现申请，进入 Mock 财务复核。`);
+  }
+
+  const history = [...sessionRecords, ...records];
+  const arrivedTotal = history
+    .filter((item) => /到账/.test(item.status))
+    .reduce((sum, item) => sum + item.amount, 0);
 
   return (
-    <section className="account-panel-section" aria-labelledby="account-profile-title">
+    <section
+      className="account-panel-section"
+      aria-labelledby="account-wallet-title"
+    >
       <div className="account-panel-section__heading">
         <div>
-          <p className="account-panel-eyebrow">Personal center</p>
-          <h2 id="account-profile-title">个人资料与账户</h2>
+          <p className="account-panel-eyebrow">Wallet management</p>
+          <h2 id="account-wallet-title">钱包管理</h2>
         </div>
-        <StatusBadge status={user.accountStatus} />
+        <span className="account-panel-wallet__network">USDC · Polygon</span>
       </div>
-
-      <dl className="account-panel-info-list">
-        <div><dt>创作者 ID</dt><dd>{user.id}</dd></div>
-        <div><dt>演示角色</dt><dd>{roleLabel(role)}</dd></div>
-        <div><dt>身份验证</dt><dd>{user.kycStatus}</dd></div>
-        <div><dt>完成任务</dt><dd>{user.completed} 个</dd></div>
-      </dl>
 
       <div className="account-panel-subcard">
-        <div className="flex items-start gap-3">
-          <span className="account-panel-subcard__icon">
-            <ShieldCheck className="h-5 w-5" aria-hidden />
-          </span>
-          <div>
-            <p className="font-bold text-white">账户安全</p>
-            <p className="mt-1 text-xs leading-5 text-[#929aa8]">
-              当前设备 Chrome · Windows，最近访问记录正常。
-            </p>
-          </div>
-        </div>
-        <div className="mt-3 grid grid-cols-2 gap-2 text-xs">
-          <span className="account-panel-pill">保密协议已签署</span>
-          <span className="account-panel-pill">权利协议已签署</span>
-        </div>
-      </div>
-
-      <div className="account-panel-wallet">
         <div className="flex items-center justify-between gap-3">
           <div>
-            <p className="account-panel-eyebrow">Wallet & balance</p>
-            <h3>钱包与资产</h3>
+            <p className="font-bold text-white">提现设置</p>
+            <p className="mt-1 text-xs leading-5 text-[#929aa8]">
+              开启后可在可用余额内发起提现申请，提交进入 Mock 财务复核。
+            </p>
           </div>
-          <span className="account-panel-wallet__network">
-            {wallet?.network ?? "未绑定"}
+          <button
+            type="button"
+            role="switch"
+            aria-checked={withdrawalEnabled}
+            onClick={() => setWithdrawalEnabled((value) => !value)}
+            className={`client-account-toggle ${withdrawalEnabled ? "is-on" : ""}`}
+          >
+            <span aria-hidden />
+          </button>
+        </div>
+        {withdrawalEnabled ? (
+          <form onSubmit={submitWithdrawal} className="mt-3 space-y-3">
+            <div className="flex items-end gap-2">
+              <label className="block min-w-0 flex-1">
+                <span className="account-panel-field-label">提现金额</span>
+                <input
+                  type="number"
+                  min={0}
+                  step="0.01"
+                  value={amount}
+                  onChange={(event) => setAmount(event.target.value)}
+                  className="client-account-input mt-1.5 w-full"
+                />
+              </label>
+              <button type="submit" className="client-account-action">
+                <Wallet className="h-3.5 w-3.5" aria-hidden />
+                申请提现
+              </button>
+            </div>
+            <p className="text-[10px] leading-4 text-[#838d9c]">
+              可用余额 {formatMoney(availableBalance)} · Mock 手续费约 1.2 USDC
+            </p>
+            {amountError ? (
+              <p className="text-[11px] font-semibold text-[#ff8d7f]">
+                {amountError}
+              </p>
+            ) : null}
+          </form>
+        ) : (
+          <div className="account-panel-rule-note mt-3">
+            <Wallet className="h-4 w-4 shrink-0" aria-hidden />
+            <p>当前已关闭提现，申请入口已隐藏，账户余额不受影响。</p>
+          </div>
+        )}
+      </div>
+
+      <div className="account-panel-subcard">
+        <div className="flex items-center justify-between gap-3">
+          <div>
+            <p className="font-bold text-white">历史记录</p>
+            <p className="mt-1 text-xs leading-5 text-[#929aa8]">
+              展示每次提现的申请金额与已入账金额，共 {history.length} 条。
+            </p>
+          </div>
+          <span className="account-panel-positive">
+            {formatMoney(arrivedTotal)} 已到账
           </span>
         </div>
-        <div className="account-panel-wallet__stats">
-          <div>
-            <strong>{formatMoney(balance?.available ?? 0)}</strong>
-            <span>可提现</span>
+        {history.length ? (
+          <div className="client-account-history mt-3">
+            {history.map((item) => (
+              <div key={item.id} className="client-account-history__row">
+                <div className="min-w-0 flex-1">
+                  <p className="text-xs font-bold text-[#f2f4f7]">
+                    提现金额 {formatMoney(item.amount)}
+                  </p>
+                  <p className="mt-1 text-[10px] text-[#838d9c]">
+                    {formatDate(item.requestedAt, timeZone)} · {item.network}
+                  </p>
+                </div>
+                <div className="shrink-0 text-right">
+                  <p className="text-xs font-semibold text-[#9fe3c3]">
+                    入账金额{" "}
+                    {/到账/.test(item.status)
+                      ? formatMoney(item.amount)
+                      : "—"}
+                  </p>
+                  <div className="mt-1 flex justify-end">
+                    <StatusBadge status={item.status} />
+                  </div>
+                </div>
+              </div>
+            ))}
           </div>
-          <div>
-            <strong>{formatMoney(balance?.pending ?? 0)}</strong>
-            <span>待生效</span>
+        ) : (
+          <div className="account-panel-rule-note mt-3">
+            <History className="h-4 w-4 shrink-0" aria-hidden />
+            <p>暂无提现记录。</p>
           </div>
-        </div>
-        <p className="mt-3 font-mono text-[11px] text-[#929aa8]">
-          {wallet?.maskedAddress ?? "暂未绑定收款钱包"}
-        </p>
+        )}
       </div>
     </section>
   );
@@ -6238,8 +6736,6 @@ export function ClientPortal({
   const [view, setView] = useState<ClientView>("market");
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [accountMenuOpen, setAccountMenuOpen] = useState(false);
-  const [accountPanelTab, setAccountPanelTab] =
-    useState<AccountPanelTab>("overview");
   const [personalCenterTab, setPersonalCenterTab] =
     useState<PersonalCenterTab>("account");
   const accountMenuRef = useRef<HTMLDivElement>(null);
@@ -6325,6 +6821,17 @@ export function ClientPortal({
       accountStatus: "正常",
       kycStatus: "已通过",
     };
+
+  const currentBalanceRecord = balances.find(
+    (item) => item.creatorId === currentUser.id,
+  );
+  const availableBalance = currentBalanceRecord?.available ?? 0;
+  const withdrawnTotal = currentBalanceRecord?.totalPaid ?? 0;
+  const currentTaskCount = taskItems.filter(
+    (task) =>
+      (role === "super_admin" || task.assignedTo === currentUser.id) &&
+      ACTIVE_TASK_STATUSES.includes(task.status),
+  ).length;
 
   const audit = useCallback(
     (event: string, detail?: Record<string, unknown>) => {
@@ -6624,194 +7131,37 @@ export function ClientPortal({
                     role="dialog"
                     aria-label="个人中心"
                   >
-                    <button
-                      type="button"
-                      className="client-account-popover__profile"
-                      onClick={() => setAccountPanelTab("profile")}
-                    >
+                    <div className="client-account-popover__profile">
                       <span className="client-account-popover__avatar">
                         {currentUser.name.slice(0, 1)}
                       </span>
                       <span className="min-w-0 flex-1 text-left">
                         <strong className="block truncate">{currentUser.name}</strong>
-                        <small className="mt-1 block truncate">
-                          {currentUser.id} · {roleLabel(role)}
-                        </small>
+                        <small className="mt-1 block truncate">{roleLabel(role)}</small>
                       </span>
-                      <ChevronRight className="h-4 w-4 shrink-0" aria-hidden />
-                    </button>
+                      <span className="client-account-level-badge">
+                        LV.{currentUser.stars || 1}
+                      </span>
+                    </div>
 
-                    <div
-                      className="client-account-tabs"
-                      role="tablist"
-                      aria-label="个人中心信息"
-                    >
-                      {[
-                        { id: "overview", label: "概览" },
-                        { id: "rating", label: "星级履约" },
-                        { id: "profile", label: "个人资料" },
-                      ].map((item) => (
-                        <button
-                          key={item.id}
-                          type="button"
-                          role="tab"
-                          aria-selected={accountPanelTab === item.id}
-                          onClick={() =>
-                            setAccountPanelTab(item.id as AccountPanelTab)
-                          }
-                          className={
-                            accountPanelTab === item.id ? "is-active" : ""
-                          }
-                        >
-                          {item.label}
-                        </button>
-                      ))}
+                    <div className="client-account-finance-stats">
+                      <div><strong>{currentTaskCount}</strong><span>当前任务</span></div>
+                      <div><strong>{currentUser.completed}</strong><span>已完成</span></div>
+                      <div><strong>{formatMoney(availableBalance)}</strong><span>钱包余额</span></div>
+                      <div><strong>{formatMoney(withdrawnTotal)}</strong><span>已提现</span></div>
                     </div>
 
                     <div className="client-account-popover__content">
-                      {accountPanelTab === "overview" ? (
-                        <>
-                          <button
-                            type="button"
-                            className="client-account-growth"
-                            onClick={() => setAccountPanelTab("rating")}
-                          >
-                            <span className="flex items-center justify-between">
-                              <span className="font-bold">成长中心</span>
-                              <span className="client-account-growth__chip">
-                                查看履约
-                              </span>
-                            </span>
-                            <span className="mt-3 flex items-end justify-between">
-                              <strong>LV.{currentUser.stars || 1}</strong>
-                              <small>
-                                完成任务 <b>{currentUser.completed}</b>
-                              </small>
-                            </span>
-                            <span className="mt-3 block h-1.5 overflow-hidden rounded-full bg-white/55">
-                              <span
-                                className="block h-full rounded-full bg-[#355cff]"
-                                style={{
-                                  width: `${Math.min(
-                                    100,
-                                    46 + (currentUser.completed % 48),
-                                  )}%`,
-                                }}
-                              />
-                            </span>
-                          </button>
+                      <AccountManagePanel shared={shared} />
 
-                          <div className="client-account-feature-grid">
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setView("workbench");
-                                setAccountMenuOpen(false);
-                              }}
-                            >
-                              <span className="is-cyan">
-                                <ClipboardCheck className="h-5 w-5" aria-hidden />
-                              </span>
-                              <strong>创作中心</strong>
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => setAccountPanelTab("rating")}
-                            >
-                              <span className="is-violet">
-                                <Star className="h-5 w-5" aria-hidden />
-                              </span>
-                              <strong>星级履约</strong>
-                            </button>
-                          </div>
-
-                          <div className="client-account-stats">
-                            <div><strong>{currentUser.stars || 0}</strong><span>星级</span></div>
-                            <div><strong>{currentUser.completed}</strong><span>任务</span></div>
-                            <div><strong>{normalizedRate(currentUser.qualityScore)}</strong><span>质量分</span></div>
-                          </div>
-
-                          <div className="client-account-quick-grid">
-                            {[
-                              {
-                                label: "星级履约",
-                                icon: Star,
-                                action: () => setView("rating"),
-                                closes: true,
-                              },
-                              {
-                                label: "个人资料",
-                                icon: UserRound,
-                                action: () => {
-                                  setPersonalCenterTab("account");
-                                  setView("account");
-                                },
-                                closes: true,
-                              },
-                              {
-                                label: "账户安全",
-                                icon: ShieldCheck,
-                                action: () => {
-                                  setPersonalCenterTab("security");
-                                  setView("account");
-                                },
-                                closes: true,
-                              },
-                              {
-                                label: "我的任务",
-                                icon: ClipboardCheck,
-                                action: () => setView("workbench"),
-                                closes: true,
-                              },
-                              {
-                                label: "钱包资产",
-                                icon: Wallet,
-                                action: () => {
-                                  setPersonalCenterTab("wallet");
-                                  setView("account");
-                                },
-                                closes: true,
-                              },
-                              {
-                                label: "邀请列表",
-                                icon: Mail,
-                                action: () => setView("invitations"),
-                                closes: true,
-                              },
-                            ].map(({ label, icon: Icon, action, closes }) => (
-                              <button
-                                key={label}
-                                type="button"
-                                onClick={() => {
-                                  action();
-                                  if (closes) setAccountMenuOpen(false);
-                                }}
-                              >
-                                <Icon className="h-5 w-5" aria-hidden />
-                                <span>{label}</span>
-                              </button>
-                            ))}
-                          </div>
-                        </>
-                      ) : accountPanelTab === "rating" ? (
-                        <AccountRatingPanel user={currentUser} />
-                      ) : (
-                        <AccountProfilePanel user={currentUser} role={role} />
-                      )}
+                      <WalletManagePanel
+                        shared={shared}
+                        withdrawalItems={withdrawalItems}
+                        timeZone={timeZone}
+                      />
                     </div>
 
                     <div className="client-account-popover__footer">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setPersonalCenterTab("account");
-                          setView("account");
-                          setAccountMenuOpen(false);
-                        }}
-                      >
-                        <Shield className="h-4 w-4" aria-hidden />
-                        账户设置
-                      </button>
                       <button
                         type="button"
                         onClick={() => {
