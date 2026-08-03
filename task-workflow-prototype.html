@@ -3601,7 +3601,7 @@
         ["陈默", "新加坡", "已拒绝", "1 个作品", "07月28日 18:30"],
         ["林知遥", "中国 · 上海", "正常", "5 个作品", "07月26日 10:15"],
         ["唐棠", "美国 · 洛杉矶", "限制接单", "4 个作品", "07月23日 08:55"],
-        ["周砚", "英国 · 伦敦", "账号冻结", "2 个作品", "07月20日 14:22"],
+        ["周砚", "英国 · 伦敦", "限制接单", "2 个作品", "07月20日 14:22"],
       ];
 
       const initialRoles = [
@@ -3676,7 +3676,7 @@
           ["剧本未开放", "正文不返回"],
           ["剧本权限有效", "在线只读"],
           ["剧本已过期", "访问期限结束"],
-          ["剧本已收回", "终止或账号冻结"],
+          ["剧本已收回", "终止或权限受限"],
         ],
         finance: [
           ["未入账", "尚未最终验收"],
@@ -3697,7 +3697,7 @@
           ["已拒绝", "当前不具备接单资格"],
           ["正常", "账号可正常履约"],
           ["限制接单", "保留账号但禁止新接单"],
-          ["账号冻结", "登录后的业务操作被限制"],
+          ["限制提现", "保留账号但禁止发起提现"],
         ],
         interface: [
           ["默认", "数据正常展示"],
@@ -3716,7 +3716,7 @@
         { id: "creator-002", name: "陈默", stars: 4, status: "正常", region: "中国大陆", wallet: "0xB72C••••9A3E", onboarded: true },
         { id: "creator-003", name: "许嘉言", stars: 3, status: "正常", region: "中国香港", wallet: "0xD45F••••2B8A", onboarded: true },
         { id: "creator-004", name: "唐棠", stars: 1, status: "限制接单", region: "中国大陆", wallet: "0xE36A••••7C1D", onboarded: false },
-        { id: "creator-005", name: "周砚", stars: 2, status: "冻结", region: "中国大陆", wallet: "0xF58B••••4E9F", onboarded: false },
+        { id: "creator-005", name: "周砚", stars: 2, status: "限制提现", region: "中国大陆", wallet: "0xF58B••••4E9F", onboarded: false },
       ];
 
       const initialState = {
@@ -3845,7 +3845,7 @@
         补充材料: "warning",
         已拒绝: "danger",
         限制接单: "warning",
-        账号冻结: "danger",
+        限制提现: "warning",
         可提现: "success",
         提现审核中: "warning",
         余额已冻结: "warning",
@@ -5233,7 +5233,7 @@
                     <div class="button-row">
                       <button class="button button-secondary" style="min-height:30px;font-size: 13px" type="button" data-action="adjust-star" data-user-id="${user.id}" data-direction="up" ${user.stars >= 5 ? "disabled" : ""}>升星</button>
                       <button class="button button-secondary" style="min-height:30px;font-size: 13px" type="button" data-action="adjust-star" data-user-id="${user.id}" data-direction="down" ${user.stars <= 1 ? "disabled" : ""}>降星</button>
-                      <button class="button ${user.status === '正常' ? 'button-danger' : 'button-primary'}" style="min-height:30px;font-size: 13px" type="button" data-action="toggle-user-status" data-user-id="${user.id}">${user.status === '正常' ? '冻结' : '恢复'}</button>
+                      <button class="button ${user.status === '正常' ? 'button-danger' : 'button-primary'}" style="min-height:30px;font-size: 13px" type="button" data-action="toggle-user-status" data-user-id="${user.id}">${user.status === '正常' ? '限制' : '恢复'}</button>
                     </div>
                   </td>
                 </tr>
@@ -5879,7 +5879,7 @@
           const userId = button.dataset.userId;
           const user = state.userList.find((u) => u.id === userId);
           if (user) {
-            user.status = user.status === "正常" ? "冻结" : "正常";
+            user.status = user.status === "正常" ? "限制接单" : "正常";
             audit();
             render();
             showToast(`${user.name} 状态已更新`, `当前：${user.status}`);

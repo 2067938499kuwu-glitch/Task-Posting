@@ -145,7 +145,6 @@ export type AccountStatus =
   | "orders_restricted"
   | "withdrawals_restricted"
   | "manual_review"
-  | "frozen"
   | "closed";
 
 export const taskStatusLabels: Record<TaskStatus, string> = {
@@ -183,7 +182,6 @@ export const accountStatusLabels: Record<AccountStatus, string> = {
   orders_restricted: "限制接单",
   withdrawals_restricted: "限制提现",
   manual_review: "人工复核",
-  frozen: "冻结",
   closed: "注销",
 };
 
@@ -603,7 +601,6 @@ export type RiskEventType =
   | "anomalous_login"
   | "script_access"
   | "suspected_leak"
-  | "account_frozen"
   | "unauthorized_action";
 
 export interface RiskEvent {
@@ -843,10 +840,10 @@ export const creators: readonly Creator[] = [
       abandonmentRate: 0.09,
       qualityScore: 3.8,
     },
-    accountStatus: "frozen",
+    accountStatus: "withdrawals_restricted",
     kycStatus: "manual_review",
     regionEligible: true,
-    restrictionReason: "疑似剧本泄密事件调查中，账号已冻结",
+    restrictionReason: "疑似剧本泄密事件调查中，账号已限制提现",
     joinedAt: "2025-12-21T09:40:00.000Z",
   },
   {
@@ -2811,7 +2808,7 @@ export const riskEvents: readonly RiskEvent[] = [
     severity: "critical",
     creatorId: "creator-006",
     status: "reviewing",
-    summary: "动态水印追踪码与外部截图样本近似，账号已临时冻结。",
+    summary: "动态水印追踪码与外部截图样本近似，已暂停该账号提现。",
     occurredAt: "2026-07-20T01:10:00.000Z",
   },
   {
@@ -2970,7 +2967,7 @@ export const auditLogs: readonly AuditLog[] = [
     actorRole: "risk_officer",
     creatorId: "creator-006",
     targetId: "creator-006",
-    summary: "因疑似泄密事件临时冻结账号。",
+    summary: "因疑似泄密事件临时限制该账号提现。",
     reason: "等待水印追踪复核",
     occurredAt: "2026-07-20T01:15:00.000Z",
     ipHint: "203.0.113.*",

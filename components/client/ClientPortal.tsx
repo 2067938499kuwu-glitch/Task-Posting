@@ -46,6 +46,7 @@ import {
   Menu,
   MessageSquareWarning,
   MoreHorizontal,
+  Paperclip,
   RefreshCw,
   QrCode,
   Search,
@@ -76,6 +77,7 @@ import {
   withdrawals,
 } from "@/lib/mock-data";
 import { formatUtcTime, formatZonedTime } from "@/lib/i18n";
+import { useReviewFeedback } from "@/lib/review-feedbacks";
 import type {
   SendTaskMessageInput,
   TaskMessage,
@@ -100,7 +102,6 @@ export interface ClientPortalMockFlags {
   kycResult?: "passed" | "pending" | "failed" | "restricted";
   regionRestricted?: boolean;
   walletRisk?: "passed" | "low" | "high";
-  accountFrozen?: boolean;
   duplicateCallback?: boolean;
   permissionDenied?: boolean;
   [key: string]: unknown;
@@ -252,7 +253,6 @@ const ACCOUNT_STATUS_LABELS: Record<string, string> = {
   orders_restricted: "限制接单",
   withdrawals_restricted: "限制提现",
   manual_review: "人工复核",
-  frozen: "冻结",
   closed: "注销",
 };
 
@@ -524,6 +524,13 @@ function formatMoney(value: number) {
   return `${new Intl.NumberFormat("zh-CN", { maximumFractionDigits: 2 }).format(value)} USDC`;
 }
 
+function formatFileSize(bytes: number) {
+  if (!bytes || bytes <= 0) return "0 B";
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
 function formatDate(value: string, timeZone: string, utc = false) {
   const parsed = new Date(value);
   if (Number.isNaN(parsed.getTime())) return value || "待确认";
@@ -604,7 +611,6 @@ function eligibilityReasons(
       flags.kycResult !== "passed");
   if (kycFailed) reasons.push("身份验证尚未完成");
   if (flags.regionRestricted) reasons.push("当前居住地区暂不支持报名此任务");
-  if (flags.accountFrozen || /冻结/.test(user.accountStatus)) reasons.push("账号已冻结");
   if (/限制接单/.test(user.accountStatus)) reasons.push("账号当前限制接单");
   return reasons;
 }
@@ -1644,7 +1650,6 @@ function InvitationCenter({
     if (flags.regionRestricted || flags.kycResult === "restricted") {
       blockReasons.push("当前居住地区暂不支持领取任务");
     }
-    if (flags.accountFrozen || /冻结/.test(user.accountStatus)) blockReasons.push("账号已冻结");
     if (/限制接单/.test(user.accountStatus)) blockReasons.push("账号当前限制接单");
     if (Date.parse(invitation.expiresAt) < DEMO_NOW_MS) blockReasons.push("邀请已过期");
     return { task, blockReasons };
@@ -2153,8 +2158,7 @@ function WalletPage({
     Boolean(flags.regionRestricted) ||
     flagIsTrue(flags, "regionRestricted");
   const accountBlocked =
-    Boolean(flags.accountFrozen) ||
-    /冻结|限制提现|人工复核|注销/.test(user.accountStatus);
+    /限制提现|人工复核|注销/.test(user.accountStatus);
   const roleBlocked = role !== "creator" && role !== "super_admin";
   const withdrawalBlockReasons = [
     ...(flags.permissionDenied ? ["开发者面板已模拟权限策略拒绝"] : []),
@@ -2521,10 +2525,9 @@ function SecurityPage({
   const [appealOpen, setAppealOpen] = useState(false);
   const [appealReason, setAppealReason] = useState("");
   const restricted =
-    flags.accountFrozen ||
     flags.regionRestricted ||
     flags.kycResult === "restricted" ||
-    /冻结|限制/.test(user.accountStatus);
+    /限制/.test(user.accountStatus);
 
   return (
     <div>
@@ -2532,14 +2535,14 @@ function SecurityPage({
         <SectionHeader
           title="安全中心"
           description="检查登录设备、访问记录、协议版本与账号限制。敏感变更会保留 Mock 审计证据。"
-          action={<StatusBadge status={flags.accountFrozen ? "冻结" : user.accountStatus} />}
+          action={<StatusBadge status={user.accountStatus} />}
         />
       ) : (
         <PageHeader
           eyebrow="Account security"
           title="安全中心"
           description="检查登录设备、访问记录、协议版本与账号限制。敏感变更会保留 Mock 审计证据。"
-          action={<StatusBadge status={flags.accountFrozen ? "冻结" : user.accountStatus} />}
+          action={<StatusBadge status={user.accountStatus} />}
         />
       )}
 
@@ -2550,7 +2553,7 @@ function SecurityPage({
             <div>
               <p className="font-bold text-[#763b32]">账号存在功能限制</p>
               <p className="mt-1 text-sm leading-6 text-[#845b53]">
-                {flags.accountFrozen ? "账号已冻结，接单、剧本访问与提现均被停止。" : "当前地区或账号状态限制部分功能。"}
+                当前地区或账号状态限制部分功能。
               </p>
             </div>
           </div>
@@ -3005,6 +3008,10 @@ function CreativeWorkspace({
     projects.find((project) => project.id === selectedProjectId);
   const selectedBatch =
     selectedProject?.batches.find((batch) => batch.id === selectedBatchId);
+  const reviewFeedback = useReviewFeedback(
+    selectedProjectId,
+    selectedBatch?.label ?? "",
+  );
   const batchKey =
     selectedProject && selectedBatch
       ? `${selectedProject.id}::${selectedBatch.id}`
@@ -3022,9 +3029,7 @@ function CreativeWorkspace({
   }, []);
 
   const accountBlocked =
-    flags.accountFrozen ||
-    flags.scriptAccess === "frozen" ||
-    /冻结/.test(user.accountStatus);
+    flags.scriptAccess === "frozen";
   const roleBlocked = role !== "creator" && role !== "super_admin";
   const notAssigned =
     Boolean(selectedProject) &&
@@ -3049,7 +3054,7 @@ function CreativeWorkspace({
       : effectiveAccess === "locked"
         ? "该阶段尚未分配给您"
         : accountBlocked
-          ? "账号冻结，剧本权限已立即收回"
+          ? "剧本访问被限制，权限已立即收回"
           : notAssigned
             ? "批次已转交其他创作者，剧本权限已立即收回"
             : forcedExpired
@@ -3528,6 +3533,73 @@ function CreativeWorkspace({
           </div>
         }
       />
+
+      {reviewFeedback &&
+      (reviewFeedback.action === "revise" ||
+        reviewFeedback.action === "reject") ? (
+        <div
+          className="mb-5 overflow-hidden rounded-2xl border border-[#e6c79b] bg-[#fffaf1] shadow-[0_2px_10px_rgba(120,80,20,.06)]"
+          role="alert"
+          aria-label="审核驳回信息"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#f0ddbd] px-5 py-3">
+            <div className="flex items-center gap-2">
+              <span className="inline-flex h-6 items-center rounded-full bg-[#c2561b] px-2.5 text-[11px] font-bold text-white">
+                {reviewFeedback.unitLabel || "本阶段"}
+              </span>
+              <h3 className="text-sm font-bold text-[#5e3a12]">
+                {reviewFeedback.action === "revise"
+                  ? "审核未通过 · 返修中"
+                  : "审核未通过 · 已驳回"}
+              </h3>
+            </div>
+            <span className="text-[11px] text-[#8a6a35]">
+              {formatDate(reviewFeedback.decidedAt, timeZone)}
+            </span>
+          </div>
+          <div className="space-y-3 px-5 py-4">
+            <div className="text-xs leading-6 text-[#6b4c1d]">
+              <p className="font-bold text-[#4e3a12]">驳回原因</p>
+              <p className="mt-1">{reviewFeedback.reason || "审核未通过，请查看并修改后重新提交。"}</p>
+            </div>
+            {(reviewFeedback.category || reviewFeedback.deadline) && (
+              <div className="flex flex-wrap gap-3 text-xs leading-6 text-[#6b4c1d]">
+                {reviewFeedback.category ? (
+                  <div className="rounded-lg border border-[#eed9b5] bg-white px-3 py-1.5">
+                    <span className="font-bold text-[#4e3a12]">问题分类</span>
+                    <span className="ml-2">{reviewFeedback.category}</span>
+                  </div>
+                ) : null}
+                {reviewFeedback.deadline ? (
+                  <div className="rounded-lg border border-[#eed9b5] bg-white px-3 py-1.5">
+                    <span className="font-bold text-[#4e3a12]">修订截止</span>
+                    <span className="ml-2">{formatDate(reviewFeedback.deadline, timeZone)}</span>
+                  </div>
+                ) : null}
+              </div>
+            )}
+            {reviewFeedback.attachments.length ? (
+              <div>
+                <p className="text-xs font-bold text-[#4e3a12]">审核说明附件</p>
+                <ul className="mt-2 space-y-1.5">
+                  {reviewFeedback.attachments.map((file) => (
+                    <li
+                      key={file.name}
+                      className="flex items-center gap-2 rounded-lg border border-[#eed9b5] bg-white px-3 py-2 text-xs text-[#6b4c1d]"
+                    >
+                      <Paperclip className="h-3.5 w-3.5 shrink-0 text-[#a3702c]" aria-hidden />
+                      <span className="truncate font-medium">{file.name}</span>
+                      <span className="ml-auto shrink-0 text-[10px] text-[#9a7a45]">
+                        {formatFileSize(file.size)}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ) : null}
+          </div>
+        </div>
+      ) : null}
 
       <Surface className="mb-5 overflow-hidden">
         <div className="flex flex-col gap-4 px-5 py-4 sm:flex-row sm:items-center sm:justify-between">

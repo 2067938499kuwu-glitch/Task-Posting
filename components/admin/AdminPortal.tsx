@@ -14,10 +14,10 @@ import {
   productionUnitBills as sharedProductionBills,
   productionUnitReviews as sharedProductionReviews,
   productionUnits as sharedProductionUnits,
-  riskEvents as sharedRiskEvents,
   wallets as sharedWallets,
   withdrawals as sharedWithdrawals,
 } from "@/lib/mock-data";
+import { setReviewFeedback } from "@/lib/review-feedbacks";
 import {
   AlertTriangle,
   ArrowLeft,
@@ -59,7 +59,6 @@ import {
   Smartphone,
   UploadCloud,
   UserCheck,
-  UserCog,
   Users,
   WalletCards,
   X,
@@ -117,9 +116,7 @@ type PageId =
   | "dashboard"
   | "tasks"
   | "users"
-  | "settlement"
-  | "risk"
-  | "permissions";
+  | "settlement";
 
 type Permission =
   | "task.write"
@@ -127,10 +124,7 @@ type Permission =
   | "review.decide"
   | "onboarding.review"
   | "rating.request"
-  | "settlement.pay"
-  | "risk.manage"
-  | "permission.manage"
-  | "audit.export";
+  | "settlement.pay";
 
 type BadgeTone = "neutral" | "info" | "success" | "warning" | "danger" | "purple";
 type ToastState = { tone: "success" | "danger" | "info"; title: string; detail?: string };
@@ -301,20 +295,6 @@ const navigation: Array<{
     icon: CircleDollarSign,
     roles: ["finance", "super_admin"],
   },
-  {
-    id: "risk",
-    label: "风控与合规",
-    description: "KYC、钱包与访问异常",
-    icon: ShieldAlert,
-    roles: ["risk", "super_admin"],
-  },
-  {
-    id: "permissions",
-    label: "权限与审计",
-    description: "矩阵、事件与证据",
-    icon: LockKeyhole,
-    roles: ["super_admin"],
-  },
 ];
 
 const roleLabels: Record<AdminRole, string> = {
@@ -333,9 +313,6 @@ const capabilityRoles: Record<Permission, AdminRole[]> = {
   "onboarding.review": ["content_reviewer", "super_admin"],
   "rating.request": ["super_admin"],
   "settlement.pay": ["finance", "super_admin"],
-  "risk.manage": ["risk", "super_admin"],
-  "permission.manage": ["super_admin"],
-  "audit.export": ["super_admin"],
 };
 
 const buttonBase =
@@ -930,7 +907,6 @@ function normalizeStatus(status: string) {
     orders_restricted: "限制接单",
     withdrawals_restricted: "限制提现",
     manual_review: "人工复核",
-    frozen: "冻结",
     closed: "注销",
     not_started: "未验证",
     passed: "已通过",
@@ -1271,8 +1247,6 @@ export function AdminPortal({
   const sourceCreators = sharedCreators as unknown as ReadonlyArray<Record<string, unknown>>;
   const sourceWithdrawals = sharedWithdrawals as unknown as ReadonlyArray<Record<string, unknown>>;
   const sourceWallets = sharedWallets as unknown as ReadonlyArray<Record<string, unknown>>;
-  const sourceRiskEvents = sharedRiskEvents as unknown as ReadonlyArray<Record<string, unknown>>;
-  const sourceAudits = sharedAuditEvents as unknown as ReadonlyArray<Record<string, unknown>>;
 
   const normalizedTasks = useMemo<TaskRow[]>(() => {
     if (!sourceTasks.length) return fallbackTasks;
@@ -1659,21 +1633,6 @@ export function AdminPortal({
   const [payoutStates, setPayoutStates] = useState<Record<string, string>>({});
   const [payoutBusy, setPayoutBusy] = useState<string | null>(null);
 
-  const [riskAction, setRiskAction] = useState<{
-    creator: CreatorRow;
-    action: "冻结接单" | "冻结提现" | "冻结账号" | "解除限制";
-  } | null>(null);
-  const [riskReason, setRiskReason] = useState("");
-  const [riskRestrictions, setRiskRestrictions] = useState<Record<string, string>>({});
-
-  const [auditQuery, setAuditQuery] = useState("");
-  const [auditType, setAuditType] = useState("全部事件");
-  const [auditOperator, setAuditOperator] = useState("全部人员");
-  const [auditTimeRange, setAuditTimeRange] = useState("全部时间");
-  const [showAuditUtc, setShowAuditUtc] = useState(false);
-  const [exportModal, setExportModal] = useState(false);
-  const [exportAcknowledged, setExportAcknowledged] = useState(false);
-
   useEffect(() => {
     if (!toast) return;
     const timer = window.setTimeout(() => setToast(null), 3600);
@@ -1765,10 +1724,6 @@ export function AdminPortal({
         return renderUsers();
       case "settlement":
         return renderSettlement();
-      case "risk":
-        return renderRisk();
-      case "permissions":
-        return renderPermissions();
       default:
         return null;
     }
@@ -1989,57 +1944,6 @@ export function AdminPortal({
             </div>
           </section>
         </div>
-
-        <section className={cn(cardClass, "overflow-hidden")}>
-          <div className="flex items-center justify-between border-b border-[#e5e9e7] px-5 py-4">
-            <div>
-              <h3 className="font-bold text-[#1b2923]">需处置事件</h3>
-              <p className="mt-0.5 text-xs text-[#75817c]">跨团队仅展示必要信息，风险阈值不外露</p>
-            </div>
-            <button type="button" className={buttonStyles.quiet} onClick={() => setActivePage("risk")}>
-              查看全部
-              <ArrowRight className="h-4 w-4" />
-            </button>
-          </div>
-          <div className="grid divide-y divide-[#edf0ee] md:grid-cols-3 md:divide-x md:divide-y-0">
-            {[
-              {
-                icon: ShieldAlert,
-                title: "高风险钱包待复核",
-                detail: "WD-1081 · 提现已自动冻结",
-                tone: "danger" as BadgeTone,
-              },
-              {
-                icon: BookOpenCheck,
-                title: "异常剧本访问",
-                detail: "8 分钟内跨地区访问 3 次",
-                tone: "warning" as BadgeTone,
-              },
-              {
-                icon: Clock3,
-                title: "审核 SLA 临近",
-                detail: "SUB-2041 · 剩余 42 分钟",
-                tone: "info" as BadgeTone,
-              },
-            ].map((event) => {
-              const Icon = event.icon;
-              return (
-                <div key={event.title} className="flex gap-3 p-5">
-                  <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#f2f5f3] text-[#50615a]">
-                    <Icon className="h-[18px] w-[18px]" />
-                  </div>
-                  <div>
-                    <div className="flex flex-wrap items-center gap-2">
-                      <p className="text-sm font-semibold text-[#24332d]">{event.title}</p>
-                      <Badge tone={event.tone}>MOCK</Badge>
-                    </div>
-                    <p className="mt-1 text-xs leading-5 text-[#75817c]">{event.detail}</p>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        </section>
       </div>
     );
   }
@@ -2396,9 +2300,6 @@ export function AdminPortal({
       .filter((event) => event.target.includes(selectedTask.id))
       .slice(0, 4);
     const scriptMode = scriptEntryModes[selectedTask.id] ?? "progressive";
-    const reviewQueue = taskRows.filter((task) =>
-      ["已提交", "审核中", "返修中"].includes(task.status),
-    );
 
     if (taskPageMode === "list") {
       return (
@@ -2533,6 +2434,21 @@ export function AdminPortal({
                               <Eye className="h-4 w-4" />
                               进入操作
                             </button>
+                            <button
+                              type="button"
+                              className={cn(
+                                buttonStyles.secondary,
+                                "min-h-10 px-3.5",
+                                !taskPlan.some((unit) => unit.reviewStatus === "已通过") &&
+                                  "cursor-not-allowed opacity-45",
+                              )}
+                              disabled={!taskPlan.some((unit) => unit.reviewStatus === "已通过")}
+                              onClick={() => downloadApprovedStagesZip(task.id, task.title)}
+                              aria-label={`下载${task.title}全部已通过阶段压缩包`}
+                            >
+                              <Download className="h-4 w-4" />
+                              下载阶段包
+                            </button>
                           </div>
                         </td>
                       </tr>
@@ -2554,12 +2470,14 @@ export function AdminPortal({
     }
 
     if (taskPageMode === "review") {
-      const queue = reviewQueue.length ? reviewQueue : [selectedTask];
       const fileVersion = selectedUnit.versions[0];
       const submittedAt = fileVersion?.submittedAt || "2026-08-03T10:18:00.000Z";
       const projectOwner = assignee?.name ?? "李泽";
       const daysWaiting = selectedUnit.reviewStatus === "审核中" ? "24 小时" : "待处理";
       const isTrialReview = selectedUnit.id === "trial" || selectedUnit.label === "试稿";
+      const pendingReviewCount = plan.filter(
+        (unit) => !["已通过", "已拒绝"].includes(unit.reviewStatus),
+      ).length;
 
       return (
         <div className="min-h-[calc(100vh-120px)] bg-[#f5f8f6] p-1 sm:p-2">
@@ -2582,69 +2500,43 @@ export function AdminPortal({
                 <div className="flex items-center gap-2">
                   <h2 className="text-base font-bold tracking-[-0.02em] text-[#203129]">待审核队列</h2>
                   <span className="rounded-full bg-[#fff4d2] px-2 py-1 text-[11px] font-bold text-[#8a620e]">
-                    {queue.length} 项
+                    {pendingReviewCount} 项
                   </span>
                 </div>
-                <p className="mt-2 text-xs leading-5 text-[#75817c]">优先展示等待时间长、或退回后重提的任务。</p>
-                <div className="mt-3 border-t border-[#e8edea] pt-3">
-                  <p className="mb-2 text-[11px] font-bold text-[#66746d]">审核阶段</p>
-                  <div className="grid grid-cols-2 gap-2">
-                    {plan.map((unit) => (
-                      <button
-                        key={unit.id}
-                        type="button"
-                        onClick={() => setSelectedProductionUnitId(unit.id)}
-                        className={cn(
-                          "min-h-9 rounded-lg border px-2 text-xs font-semibold outline-none transition focus-visible:ring-2 focus-visible:ring-[#16765b]/35",
-                          selectedUnit.id === unit.id
-                            ? "border-[#79aa98] bg-[#e8f4ef] text-[#155c46]"
-                            : "border-[#dfe5e2] bg-white text-[#68766f] hover:border-[#aac4ba] hover:bg-[#f7faf8]",
-                        )}
-                      >
-                        {unit.label}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-                <div className="relative mt-3">
-                  <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#7c8983]" />
-                  <input
-                    value={taskQuery}
-                    onChange={(event) => setTaskQuery(event.target.value)}
-                    className="h-10 w-full rounded-xl border border-[#d7ddd9] bg-white pl-9 pr-3 text-sm text-[#34463d] outline-none transition focus:border-[#16765b] focus:ring-2 focus:ring-[#16765b]/15"
-                    placeholder="搜索项目或阶段"
-                    aria-label="搜索审核项目"
-                  />
-                </div>
+                <p className="mt-2 text-xs leading-5 text-[#75817c]">按项目阶段排列，点击阶段即可切换到对应的审核内容。</p>
               </div>
               <div className="mt-3 border-t border-[#e8edf5] pt-2">
-                {queue.map((task) => {
-                  const taskPlan = productionPlans[task.id] ?? createProductionPlan(task, taskRows.indexOf(task));
-                  const reviewUnit = taskPlan.find((unit) => unit.versions.length && !["已通过", "已拒绝"].includes(unit.reviewStatus)) ?? taskPlan.find((unit) => unit.versions.length) ?? taskPlan[0];
-                  const active = task.id === selectedTask.id;
+                {plan.map((unit) => {
+                  const active = unit.id === selectedUnit.id;
+                  const latestVersion = unit.versions[0];
+                  const reviewDone = ["已通过", "已拒绝"].includes(unit.reviewStatus);
                   return (
                     <button
-                      key={task.id}
+                      key={unit.id}
                       type="button"
-                      onClick={() => selectTask(task)}
+                      onClick={() => setSelectedProductionUnitId(unit.id)}
                       className={cn(
                         "group w-full rounded-xl border p-3 text-left transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#16765b]/40",
-                        active ? "border-[#94c4b2] bg-[#edf7f3]" : "border-transparent hover:border-[#dfe5e2] hover:bg-[#fafcfb]",
+                        active
+                          ? "border-[#94c4b2] bg-[#edf7f3]"
+                          : "border-transparent hover:border-[#dfe5e2] hover:bg-[#fafcfb]",
                       )}
                     >
-                      <div className="flex items-start gap-2">
-                        <div className="min-w-0 flex-1">
-                          <p className="truncate text-[11px] text-[#75839c]">《{task.title}》 · {projectOwner}</p>
-                          <p className="mt-1 truncate text-sm font-bold text-[#172945]">{reviewUnit?.label ?? "第一阶段"}</p>
-                        </div>
-                        <span className="mt-1 h-2 w-2 shrink-0 rounded-full bg-[#267459]" />
+                      <div className="flex items-center justify-between gap-2">
+                        <p className="min-w-0 truncate text-sm font-bold text-[#172945]">
+                          {unit.label}
+                        </p>
+                        <Badge tone={getStatusTone(unit.reviewStatus)}>{unit.reviewStatus}</Badge>
                       </div>
-                      <div className="mt-2 flex flex-wrap items-center gap-2">
-                        <Badge tone={task.status === "返修中" ? "purple" : "danger"}>{task.status === "返修中" ? "驳回后重提" : "逾期提交"}</Badge>
-                        <span className="text-[11px] text-[#8591a8]">{formatDate(reviewUnit?.versions[0]?.submittedAt || task.deliveryAt, true)}</span>
-                      </div>
-                      <div className="mt-2 flex justify-between text-[11px] text-[#87928d]">
-                        <span>{task.id}</span><span>已等待 {task.status === "审核中" ? "24h" : "12h"}</span>
+                      <div className="mt-2 flex items-center justify-between gap-2 text-[11px] text-[#87928d]">
+                        <span className="truncate">{unit.episodeRange}</span>
+                        <span className="shrink-0">
+                          {latestVersion
+                            ? `${latestVersion.version} · ${formatDate(latestVersion.submittedAt, true)}`
+                            : reviewDone
+                              ? "未提交版本"
+                              : "等待提交"}
+                        </span>
                       </div>
                     </button>
                   );
@@ -5214,15 +5106,10 @@ export function AdminPortal({
               <tbody className="divide-y divide-[#edf0ee]">
                 {normalizedWithdrawals.map((withdrawal) => {
                   const state = payoutStates[withdrawal.id] ?? withdrawal.status;
-                  const activeRestriction = riskRestrictions[withdrawal.creatorId] ?? "";
-                  const restrictionCleared = activeRestriction === "已解除限制";
-                  const withdrawalRestricted =
-                    /冻结提现|冻结账号/.test(activeRestriction);
                   const highRisk =
-                    !restrictionCleared &&
-                    (/高风险|冻结|high/i.test(withdrawal.riskResult) ||
-                      mockFlags.walletRisk === "high");
-                  const riskBlocked = highRisk || withdrawalRestricted;
+                    /高风险|冻结|high/i.test(withdrawal.riskResult) ||
+                    mockFlags.walletRisk === "high";
+                  const riskBlocked = highRisk;
                   const kycBlocked =
                     Boolean(mockFlags.kycResult) &&
                     mockFlags.kycResult !== "passed";
@@ -5259,13 +5146,7 @@ export function AdminPortal({
                       </td>
                       <td className="px-4 py-4">
                         <Badge tone={riskBlocked ? "danger" : "success"}>
-                          {withdrawalRestricted
-                            ? `${activeRestriction} · 拦截`
-                            : highRisk
-                              ? "高风险 · 拦截"
-                              : restrictionCleared
-                                ? "人工解除限制 · MOCK"
-                                : `${withdrawal.riskResult} · MOCK`}
+                          {riskBlocked ? "高风险 · 拦截" : `${withdrawal.riskResult} · MOCK`}
                         </Badge>
                       </td>
                       <td className="px-4 py-4">
@@ -5310,9 +5191,7 @@ export function AdminPortal({
                                   title: "付款已被合规策略阻止",
                                   detail: kycBlocked
                                     ? "KYC 尚未通过或仍在人工复核，不能进入模拟付款。"
-                                    : withdrawalRestricted
-                                      ? `账号当前处置为“${activeRestriction}”，不能执行付款。`
-                                      : "该钱包或地区命中高风险 Mock 结果，必须由风控解除限制。",
+                                    : "该钱包或地区命中高风险 Mock 结果，无法执行付款。",
                                 });
                                 recordAudit(
                                   "模拟链上付款",
@@ -5320,9 +5199,7 @@ export function AdminPortal({
                                   "拒绝",
                                   kycBlocked
                                     ? "KYC_NOT_PASSED"
-                                    : withdrawalRestricted
-                                      ? "ACCOUNT_WITHDRAWAL_RESTRICTED"
-                                      : "HIGH_RISK_WALLET",
+                                    : "HIGH_RISK_WALLET",
                                 );
                                 return;
                               }
@@ -5389,482 +5266,9 @@ export function AdminPortal({
     );
   }
 
-  function renderRisk() {
-    const riskTypeLabels: Record<string, string> = {
-      kyc_review: "KYC 信息待复核",
-      restricted_region: "地区受限",
-      high_risk_wallet: "高风险钱包",
-      anomalous_login: "异常登录",
-      script_access: "异常剧本访问",
-      suspected_leak: "疑似剧本泄密",
-      account_frozen: "账号冻结",
-      unauthorized_action: "越权操作",
-    };
-    const riskStatusLabels: Record<string, string> = {
-      open: "待处置",
-      reviewing: "人工复核",
-      resolved: "已解决",
-    };
-    const centralizedRows = sourceRiskEvents.map((event, index) => ({
-      id: readString(event, "id", `RISK-${index + 1}`),
-      creatorId: readString(event, "creatorId"),
-      title:
-        riskTypeLabels[readString(event, "type")] ??
-        readString(event, "type", "风险事件"),
-      evidence: readString(event, "summary", "Mock 风险证据"),
-      severity:
-        readString(event, "severity") === "critical"
-          ? "高"
-          : readString(event, "severity") === "warning"
-            ? "中"
-            : "低",
-      status:
-        riskStatusLabels[readString(event, "status")] ??
-        readString(event, "status", "待处置"),
-    }));
-    const restrictedRegionRows = normalizedCreators
-      .filter(
-        (creator) =>
-          !creator.regionEligible &&
-          !centralizedRows.some(
-            (event) => event.creatorId === creator.id && event.title === "地区受限",
-          ),
-      )
-      .map((creator) => ({
-        id: `risk-region-${creator.id}`,
-        creatorId: creator.id,
-        title: "地区受限",
-        evidence: creator.restrictionReason ?? "Mock 地区合规结果不允许接单或提现。",
-        severity: "高",
-        status: "限制接单",
-      }));
-    const riskRows = [...centralizedRows, ...restrictedRegionRows];
-    return (
-      <div className="space-y-6">
-        <SectionHeader
-          eyebrow="Risk & compliance"
-          title="风控与合规中心"
-          description="处置 KYC、地区、钱包、异常访问和疑似泄密事件。页面不展示内部风控阈值。"
-          action={
-            <Badge tone="danger">
-              <ShieldAlert className="h-3.5 w-3.5" />
-              {riskRows.filter((event) => event.status !== "已解决").length} 项需处置 · MOCK
-            </Badge>
-          }
-        />
-        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-          <MetricCard label="KYC 待复核" value="4" detail="其中 1 项已超 24h" icon={UserCog} tone="warning" />
-          <MetricCard label="地区受限" value="2" detail="接单与提现已阻止" icon={Flag} tone="danger" />
-          <MetricCard label="高风险钱包" value="1" detail="提现已自动冻结" icon={WalletCards} tone="danger" />
-          <MetricCard label="异常剧本访问" value="3" detail="2 项等待人工结论" icon={BookOpenCheck} tone="warning" />
-        </div>
-        <section className={cn(cardClass, "overflow-hidden")}>
-          <div className="flex flex-col gap-3 border-b border-[#e5e9e7] px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
-            <div>
-              <h3 className="font-bold text-[#1d2e27]">事件队列</h3>
-              <p className="mt-0.5 text-xs text-[#75817c]">操作前必须填写理由，并记录证据与操作者</p>
-            </div>
-            <div className="flex gap-2">
-              <select className={cn(inputClass, "w-auto min-w-32")} aria-label="风险等级">
-                <option>全部等级</option>
-                <option>高风险</option>
-                <option>中风险</option>
-              </select>
-              <button type="button" className={buttonStyles.secondary}>
-                <Filter className="h-4 w-4" />
-                筛选
-              </button>
-            </div>
-          </div>
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[980px] text-left text-sm">
-              <thead className="bg-[#f7f9f8] text-[11px] font-bold uppercase tracking-[0.08em] text-[#6d7974]">
-                <tr>
-                  <th className="px-5 py-3">事件</th>
-                  <th className="px-4 py-3">账号</th>
-                  <th className="px-4 py-3">证据摘要</th>
-                  <th className="px-4 py-3">风险</th>
-                  <th className="px-4 py-3">当前限制</th>
-                  <th className="px-5 py-3 text-right">处置</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[#edf0ee]">
-                {riskRows.map((event) => {
-                  const creator = normalizedCreators.find((item) => item.id === event.creatorId);
-                  const restriction = riskRestrictions[event.creatorId] ?? event.status;
-                  return (
-                    <tr key={event.id} className="hover:bg-[#fafcfb]">
-                      <td className="px-5 py-4">
-                        <p className="font-semibold text-[#26372f]">{event.title}</p>
-                        <p className="mt-1 text-xs text-[#7a8681]">{event.id}</p>
-                      </td>
-                      <td className="px-4 py-4">
-                        <p className="font-semibold text-[#3c4e46]">{creator?.name ?? "系统事件"}</p>
-                        <p className="mt-1 text-xs text-[#7a8681]">{event.creatorId || "—"}</p>
-                      </td>
-                      <td className="max-w-xs px-4 py-4 text-xs leading-5 text-[#5e6c66]">{event.evidence}</td>
-                      <td className="px-4 py-4">
-                        <Badge tone={event.severity === "高" ? "danger" : "warning"}>{event.severity}风险</Badge>
-                      </td>
-                      <td className="px-4 py-4">
-                        <Badge tone={getStatusTone(restriction)}>{restriction}</Badge>
-                      </td>
-                      <td className="px-5 py-4">
-                        {creator ? (
-                          <div className="flex justify-end gap-1">
-                            {(["冻结接单", "冻结提现", "冻结账号", "解除限制"] as const).map((action) => (
-                            <button
-                              key={action}
-                              type="button"
-                              className={cn(
-                                buttonStyles.quiet,
-                                action === "冻结账号" && "text-[#a32b25] hover:bg-[#fff1ef]",
-                                action === "解除限制" && "text-[#176548] hover:bg-[#edf8f3]",
-                              )}
-                              onClick={() =>
-                                attempt("risk.manage", action, event.creatorId, () => {
-                                  setRiskReason("");
-                                  setRiskAction({ creator, action });
-                                })
-                              }
-                            >
-                              {action}
-                            </button>
-                            ))}
-                          </div>
-                        ) : (
-                          <span className="block text-right text-xs text-[#87918d]">仅审计记录</span>
-                        )}
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-        </section>
-        <section className="rounded-2xl border border-[#d8e0dc] bg-[#f5f8f6] p-5">
-          <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-            <div className="flex items-start gap-3">
-              <ShieldCheck className="mt-0.5 h-5 w-5 shrink-0 text-[#2d6c57]" />
-              <div>
-                <h3 className="font-bold text-[#263a31]">数据最小化</h3>
-                <p className="mt-1 text-sm leading-6 text-[#62716a]">
-                  本 Demo 不保存真实证件、制裁筛查数据或钱包风险报告。所有结论均可在开发者面板切换。
-                </p>
-              </div>
-            </div>
-            <Badge tone="neutral">NO REAL KYC DATA</Badge>
-          </div>
-        </section>
-      </div>
-    );
-  }
 
-  function renderPermissions() {
-    const auditActionLabels: Record<string, string> = {
-      task_published: "任务发布",
-      script_viewed: "剧本访问",
-      review_decided: "审核结论",
-      rating_change_requested: "星级调整",
-      wallet_changed: "钱包修改",
-      withdrawal_requested: "提现申请",
-      withdrawal_submitted: "模拟付款",
-      withdrawal_callback: "付款回调",
-      account_restricted: "账号限制",
-      permission_denied: "越权拒绝",
-      sensitive_export: "敏感导出",
-    };
-    const staticAudits = sourceAudits.map((event, index) => ({
-      id: readString(event, "id", `AUD-${1200 + index}`),
-      at: readString(
-        event,
-        "at",
-        readString(event, "time", readString(event, "occurredAt", "2026-07-28T08:00:00Z")),
-      ),
-      operator: readString(
-        event,
-        "operator",
-        readString(event, "actor", readString(event, "actorId", "DEMO-运营 A")),
-      ),
-      role: readString(event, "role", readString(event, "actorRole", "任务运营")),
-      action:
-        readString(event, "action") ||
-        auditActionLabels[readString(event, "eventType")] ||
-        readString(event, "eventType", "任务发布"),
-      target:
-        readString(event, "target") ||
-        readString(event, "entityId") ||
-        readString(event, "targetId") ||
-        readString(event, "taskId") ||
-        readString(event, "creatorId", "—"),
-      result: normalizeStatus(readString(event, "result", "成功")),
-      detail: readString(
-        event,
-        "detail",
-        readString(event, "summary", readString(event, "reason", "Mock audit evidence")),
-      ),
-    }));
-    const fallbackAudits = [
-      {
-        id: "AUD-1268",
-        at: "2026-07-28T09:42:00Z",
-        operator: "DEMO-运营 A",
-        role: "任务运营",
-        action: "任务发布",
-        target: "TASK-2407",
-        result: "成功",
-        detail: "条款版本 v2.3 / v3.1",
-      },
-      {
-        id: "AUD-1267",
-        at: "2026-07-28T09:31:00Z",
-        operator: "DEMO-审核 B",
-        role: "内容审核",
-        action: "模拟执行付款",
-        target: "WD-1084",
-        result: "拒绝",
-        detail: "RBAC policy denied",
-      },
-      {
-        id: "AUD-1262",
-        at: "2026-07-28T08:22:00Z",
-        operator: "DEMO-财务 A",
-        role: "财务结算",
-        action: "重复链上回调",
-        target: "WD-1079",
-        result: "幂等拦截",
-        detail: "Callback hash already consumed",
-      },
-    ];
-    const auditRows = [
-      ...new Map(
-        [
-          ...externalAudits,
-          ...liveAudits,
-          ...(staticAudits.length ? staticAudits : fallbackAudits),
-        ].map((event) => [event.id, event] as const),
-      ).values(),
-    ].filter((event) => {
-      const matchesQuery =
-        !auditQuery ||
-        `${event.action} ${event.target} ${event.detail}`.toLowerCase().includes(auditQuery.toLowerCase());
-      const matchesType = auditType === "全部事件" || event.action.includes(auditType);
-      const matchesOperator = auditOperator === "全部人员" || event.operator === auditOperator;
-      const eventTime = Date.parse(event.at);
-      const demoNow = Date.parse("2026-07-29T00:00:00.000Z");
-      const ageHours = (demoNow - eventTime) / 3_600_000;
-      const matchesTime =
-        auditTimeRange === "全部时间" ||
-        (auditTimeRange === "最近 24 小时" && ageHours >= 0 && ageHours <= 24) ||
-        (auditTimeRange === "最近 7 天" && ageHours >= 0 && ageHours <= 24 * 7);
-      return matchesQuery && matchesType && matchesOperator && matchesTime;
-    });
 
-    const permissionMatrix = [
-      ["任务发布", "管理", "—", "—", "—", "配置"],
-      ["申请者选定", "管理", "—", "—", "—", "配置"],
-      ["内容审核", "查看", "管理", "查看", "查看", "配置"],
-      ["星级调整", "查看", "查看", "—", "查看", "审批"],
-      ["模拟付款", "—", "—", "管理", "查看", "配置"],
-      ["账号冻结", "—", "—", "—", "管理", "配置"],
-      ["敏感导出", "—", "—", "查看", "查看", "二次确认"],
-    ];
-
-    return (
-      <div className="space-y-6">
-        <SectionHeader
-          eyebrow="Access governance"
-          title="权限与审计中心"
-          description="角色权限矩阵、敏感操作与不可篡改式 Mock 审计证据。超级管理员操作仍需二次确认。"
-          action={
-            <button
-              type="button"
-              className={buttonStyles.secondary}
-              onClick={() =>
-                attempt("permission.manage", "编辑权限规则", "RBAC:MATRIX", () =>
-                  setToast({
-                    tone: "info",
-                    title: "权限编辑为只读演示",
-                    detail: "当前原型不会修改真实身份或访问策略。",
-                  }),
-                )
-              }
-            >
-              <UserCog className="h-4 w-4" />
-              配置角色
-            </button>
-          }
-        />
-        <section className={cn(cardClass, "overflow-hidden")}>
-          <div className="flex items-center justify-between border-b border-[#e5e9e7] px-5 py-4">
-            <div>
-              <h3 className="font-bold text-[#1d2e27]">角色与权限矩阵</h3>
-              <p className="mt-0.5 text-xs text-[#75817c]">职责隔离基线 · 规则版本 RBAC v2.6</p>
-            </div>
-            <Badge tone="purple">SUPER ADMIN VIEW</Badge>
-          </div>
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[850px] text-left text-sm">
-              <thead className="bg-[#f7f9f8] text-xs font-bold text-[#5f6c66]">
-                <tr>
-                  <th className="px-5 py-3">资源 / 动作</th>
-                  {["任务运营", "内容审核", "财务结算", "账号风控", "超级管理员"].map((header) => (
-                    <th key={header} className="px-4 py-3 text-center">
-                      {header}
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[#edf0ee]">
-                {permissionMatrix.map(([resource, ...permissions]) => (
-                  <tr key={resource}>
-                    <td className="px-5 py-3.5 font-semibold text-[#2a3a33]">{resource}</td>
-                    {permissions.map((permission, index) => (
-                      <td key={`${resource}-${index}`} className="px-4 py-3.5 text-center">
-                        {permission === "—" ? (
-                          <span className="text-[#a3aca7]">—</span>
-                        ) : (
-                          <Badge
-                            tone={
-                              permission === "管理" || permission === "审批"
-                                ? "success"
-                                : permission === "二次确认"
-                                  ? "warning"
-                                  : "neutral"
-                            }
-                          >
-                            {permission === "查看" ? (
-                              <Eye className="h-3.5 w-3.5" />
-                            ) : (
-                              <Check className="h-3.5 w-3.5" />
-                            )}
-                            {permission}
-                          </Badge>
-                        )}
-                      </td>
-                    ))}
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </section>
-
-        <section className={cn(cardClass, "overflow-hidden")}>
-          <div className="border-b border-[#e5e9e7] px-5 py-4">
-            <div className="flex flex-col gap-4 xl:flex-row xl:items-end xl:justify-between">
-              <div>
-                <h3 className="font-bold text-[#1d2e27]">审计日志</h3>
-                <p className="mt-0.5 text-xs text-[#75817c]">覆盖发布、剧本访问、审核、调星、钱包与提现事件</p>
-              </div>
-              <div className="flex flex-col gap-2 sm:flex-row">
-                <div className="relative sm:w-56">
-                  <Search className="absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#7c8983]" />
-                  <input
-                    value={auditQuery}
-                    onChange={(event) => setAuditQuery(event.target.value)}
-                    className={cn(inputClass, "pl-10")}
-                    placeholder="任务、账号或事件"
-                    aria-label="搜索审计日志"
-                  />
-                </div>
-                <select
-                  value={auditType}
-                  onChange={(event) => setAuditType(event.target.value)}
-                  className={cn(inputClass, "w-auto min-w-36")}
-                  aria-label="事件类型"
-                >
-                  {["全部事件", "任务", "审核", "星级", "钱包", "付款", "访问"].map((value) => (
-                    <option key={value}>{value}</option>
-                  ))}
-                </select>
-                <select
-                  value={auditOperator}
-                  onChange={(event) => setAuditOperator(event.target.value)}
-                  className={cn(inputClass, "w-auto min-w-36")}
-                  aria-label="操作人员"
-                >
-                  <option>全部人员</option>
-                  {[...new Set(auditRows.map((event) => event.operator))].map((operator) => (
-                    <option key={operator}>{operator}</option>
-                  ))}
-                </select>
-                <select
-                  value={auditTimeRange}
-                  onChange={(event) => setAuditTimeRange(event.target.value)}
-                  className={cn(inputClass, "w-auto min-w-32")}
-                  aria-label="审计时间范围"
-                >
-                  {["全部时间", "最近 24 小时", "最近 7 天"].map((value) => (
-                    <option key={value}>{value}</option>
-                  ))}
-                </select>
-                <button
-                  type="button"
-                  className={buttonStyles.secondary}
-                  aria-pressed={showAuditUtc}
-                  onClick={() => setShowAuditUtc((current) => !current)}
-                >
-                  <Clock3 className="h-4 w-4" />
-                  {showAuditUtc ? "显示本地时间" : "查看 UTC"}
-                </button>
-                <button
-                  type="button"
-                  className={buttonStyles.warning}
-                  onClick={() =>
-                    attempt("audit.export", "敏感审计导出", "AUDIT:EXPORT", () => {
-                      setExportAcknowledged(false);
-                      setExportModal(true);
-                    })
-                  }
-                >
-                  <Download className="h-4 w-4" />
-                  敏感导出
-                </button>
-              </div>
-            </div>
-          </div>
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[980px] text-left text-sm">
-              <thead className="bg-[#f7f9f8] text-[11px] font-bold uppercase tracking-[0.08em] text-[#6d7974]">
-                <tr>
-                  <th className="px-5 py-3">时间</th>
-                  <th className="px-4 py-3">操作人员 / 角色</th>
-                  <th className="px-4 py-3">事件</th>
-                  <th className="px-4 py-3">对象</th>
-                  <th className="px-4 py-3">结果</th>
-                  <th className="px-5 py-3">证据摘要</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[#edf0ee]">
-                {auditRows.slice(0, 12).map((event) => (
-                  <tr key={event.id} className="hover:bg-[#fafcfb]">
-                    <td className="whitespace-nowrap px-5 py-4 text-xs text-[#64716b]">
-                      {showAuditUtc ? formatUtcDate(event.at) : formatDate(event.at, true)}
-                      <p className="mt-1 font-mono text-[10px] text-[#8a9590]">
-                        {showAuditUtc ? "UTC" : userTimeZone}
-                      </p>
-                    </td>
-                    <td className="px-4 py-4">
-                      <p className="font-semibold text-[#34453d]">{event.operator}</p>
-                      <p className="mt-1 text-xs text-[#7a8681]">{event.role}</p>
-                    </td>
-                    <td className="px-4 py-4 font-semibold text-[#34453d]">{event.action}</td>
-                    <td className="px-4 py-4 font-mono text-xs text-[#5f6c66]">{event.target}</td>
-                    <td className="px-4 py-4">
-                      <Badge tone={getStatusTone(event.result)}>{event.result}</Badge>
-                    </td>
-                    <td className="max-w-xs px-5 py-4 text-xs leading-5 text-[#64716b]">{event.detail || "—"}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </section>
-      </div>
-    );
-  }
+  
 
   const updateTaskBatchDraft = (batchId: string, patch: Partial<TaskBatchDraft>) => {
     setTaskForm((current) => ({
@@ -6117,7 +5521,73 @@ export function AdminPortal({
         reviewAttachment ? `; attachment=${reviewAttachment.name}` : ""
       }`,
     );
+    if (reviewAction === "revise" || reviewAction === "reject") {
+      const reviewedUnit = activeReviewTarget
+        ? productionPlans[activeReviewTarget.taskId]?.find(
+            (unit) => unit.id === activeReviewTarget.unitId,
+          )
+        : undefined;
+      setReviewFeedback({
+        projectId: activeReviewTarget ? activeReviewTarget.taskId : "SUB-2041",
+        unitLabel: reviewedUnit?.label ?? "",
+        action: reviewAction,
+        reason: reviewForm.reason,
+        category: reviewForm.category,
+        deadline: reviewForm.deadline,
+        attachments: reviewAttachment
+          ? [{ name: reviewAttachment.name, size: reviewAttachment.size }]
+          : [],
+        decidedAt: new Date().toISOString(),
+      });
+    }
     setReviewAttachment(null);
+  };
+
+  const downloadApprovedStagesZip = (taskId: string, taskTitle: string) => {
+    const plan = productionPlans[taskId] ?? [];
+    const approved = plan.filter((unit) => unit.reviewStatus === "已通过");
+    if (!approved.length) {
+      setToast({
+        tone: "info",
+        title: "暂无可下载阶段",
+        detail: "该任务还没有已通过审核的阶段，无法打包下载。",
+      });
+      return;
+    }
+    const manifest = approved
+      .map((unit, index) => {
+        const file = unit.versions[0];
+        return (
+          `[${index + 1}] ${unit.label}（${unit.episodeRange}）\n` +
+          `    版本：${file?.version ?? "V1"} · 文件：${file?.fileName ?? `${taskTitle}_${unit.label}_交付包.zip`}\n` +
+          `    提交：${file ? formatDate(file.submittedAt, true) : formatDate(unit.deadline, true)} · 状态：${unit.reviewStatus}`
+        );
+      })
+      .join("\n");
+    const payload = [
+      "远图创作者任务平台 · 已通过阶段打包下载",
+      `任务：${taskTitle}（${taskId}）`,
+      `生成时间：${new Date().toLocaleString("zh-CN", { timeZone: "Asia/Shanghai" })}`,
+      `已通过阶段数：${approved.length} / ${plan.length}`,
+      "",
+      manifest,
+      "",
+      "说明：当前为前端 Mock 演示，压缩包内容为已通过阶段的交付文件清单。",
+    ].join("\n");
+    const blob = new Blob([payload], { type: "application/zip" });
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement("a");
+    anchor.href = url;
+    anchor.download = `${taskId}_已通过阶段_全阶段包.zip`;
+    document.body.appendChild(anchor);
+    anchor.click();
+    anchor.remove();
+    URL.revokeObjectURL(url);
+    setToast({
+      tone: "success",
+      title: `已打包 ${approved.length} 个已通过阶段`,
+      detail: `${approved.map((unit) => unit.label).join("、")} 的交付文件已合并为压缩包，开始下载。`,
+    });
   };
 
   const confirmPayment = () => {
@@ -6173,28 +5643,22 @@ export function AdminPortal({
       );
       return;
     }
-    const activeRestriction = riskRestrictions[request.creatorId] ?? "";
-    const restrictionCleared = activeRestriction === "已解除限制";
     const riskBlocked =
-      /冻结提现|冻结账号/.test(activeRestriction) ||
-      (!restrictionCleared &&
-        (/高风险|冻结|high/i.test(request.riskResult) ||
-          mockFlags.walletRisk === "high"));
+      /高风险|冻结|high/i.test(request.riskResult) ||
+      mockFlags.walletRisk === "high";
     if (riskBlocked) {
       setPaymentRequest(null);
       setPaymentAcknowledged(false);
       setToast({
         tone: "danger",
         title: "付款已被风控处置阻止",
-        detail: activeRestriction || "钱包风险检查未通过，未创建任何模拟交易。",
+        detail: "钱包风险检查未通过，未创建任何模拟交易。",
       });
       recordAudit(
         "财务复核并模拟付款",
         request.id,
         "拒绝",
-        /冻结提现|冻结账号/.test(activeRestriction)
-          ? "ACCOUNT_WITHDRAWAL_RESTRICTED"
-          : "HIGH_RISK_WALLET",
+        "HIGH_RISK_WALLET",
       );
       return;
     }
@@ -7501,58 +6965,60 @@ export function AdminPortal({
                   placeholder="提供创作者可理解且可申诉的具体说明"
                 />
               </Field>
-              <Field
-                label="驳回说明附件"
-                hint="可上传 PDF、DOC、TXT、ZIP 或图片，单个文件不超过 10 MB。"
-              >
-                <div className="rounded-xl border border-dashed border-[#c9d5d0] bg-[#f8faf9] p-4">
-                  {reviewAttachment ? (
-                    <div className="flex items-center gap-3">
-                      <FileCheck2 className="h-5 w-5 shrink-0 text-[#26705a]" />
-                      <div className="min-w-0 flex-1">
-                        <p className="truncate text-sm font-semibold text-[#34463d]">
-                          {reviewAttachment.name}
-                        </p>
-                        <p className="mt-1 text-xs text-[#7a8681]">
-                          {formatUploadSize(reviewAttachment.size)} · 将随驳回结论一并保留
-                        </p>
-                      </div>
-                      <button
-                        type="button"
-                        className={cn(buttonStyles.quiet, "min-h-9 px-3 text-[#9b3630]")}
-                        onClick={() => setReviewAttachment(null)}
-                      >
-                        移除
-                      </button>
-                    </div>
-                  ) : (
-                    <label className="flex min-h-20 cursor-pointer flex-col items-center justify-center rounded-lg text-center text-[#5c6b64] transition hover:bg-white">
-                      <UploadCloud className="h-6 w-6 text-[#2f735e]" />
-                      <span className="mt-2 text-sm font-semibold">选择说明文件</span>
-                      <input
-                        type="file"
-                        accept=".pdf,.doc,.docx,.txt,.zip,image/png,image/jpeg"
-                        className="sr-only"
-                        onChange={(event) => {
-                          const file = event.target.files?.[0];
-                          event.target.value = "";
-                          if (!file) return;
-                          if (file.size > 10 * 1024 * 1024) {
-                            setReviewError("驳回说明附件不能超过 10 MB。");
-                            return;
-                          }
-                          setReviewError("");
-                          setReviewAttachment({
-                            name: file.name,
-                            size: file.size,
-                          });
-                        }}
-                      />
-                    </label>
-                  )}
-                </div>
-              </Field>
             </>
+          )}
+          {(reviewAction === "revise" || reviewAction === "reject") && (
+            <Field
+              label={reviewAction === "reject" ? "驳回说明附件" : "返修说明附件"}
+              hint="可上传图片或文件（PDF、DOC、TXT、ZIP 等），单个文件不超过 10 MB。"
+            >
+              <div className="rounded-xl border border-dashed border-[#c9d5d0] bg-[#f8faf9] p-4">
+                {reviewAttachment ? (
+                  <div className="flex items-center gap-3">
+                    <FileCheck2 className="h-5 w-5 shrink-0 text-[#26705a]" />
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-sm font-semibold text-[#34463d]">
+                        {reviewAttachment.name}
+                      </p>
+                      <p className="mt-1 text-xs text-[#7a8681]">
+                        {formatUploadSize(reviewAttachment.size)} · 将随结论一并保留
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      className={cn(buttonStyles.quiet, "min-h-9 px-3 text-[#9b3630]")}
+                      onClick={() => setReviewAttachment(null)}
+                    >
+                      移除
+                    </button>
+                  </div>
+                ) : (
+                  <label className="flex min-h-20 cursor-pointer flex-col items-center justify-center rounded-lg text-center text-[#5c6b64] transition hover:bg-white">
+                    <UploadCloud className="h-6 w-6 text-[#2f735e]" />
+                    <span className="mt-2 text-sm font-semibold">选择图片或说明文件</span>
+                    <input
+                      type="file"
+                      accept=".pdf,.doc,.docx,.txt,.zip,image/*"
+                      className="sr-only"
+                      onChange={(event) => {
+                        const file = event.target.files?.[0];
+                        event.target.value = "";
+                        if (!file) return;
+                        if (file.size > 10 * 1024 * 1024) {
+                          setReviewError("附件不能超过 10 MB。");
+                          return;
+                        }
+                        setReviewError("");
+                        setReviewAttachment({
+                          name: file.name,
+                          size: file.size,
+                        });
+                      }}
+                    />
+                  </label>
+                )}
+              </div>
+            </Field>
           )}
           {reviewError && (
             <div role="alert" className="flex gap-2 rounded-xl border border-[#efc1bd] bg-[#fff1f0] p-3 text-sm text-[#a22a22]">
@@ -7638,149 +7104,6 @@ export function AdminPortal({
             </label>
           </div>
         )}
-      </Modal>
-
-      <Modal
-        open={Boolean(riskAction)}
-        title={riskAction ? `${riskAction.action} · ${riskAction.creator.name}` : "风险处置"}
-        description="风控处置必须填写明确理由；限制项会立即反映到接单或提现权限。"
-        onClose={() => setRiskAction(null)}
-        footer={
-          <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-            <button type="button" className={buttonStyles.secondary} onClick={() => setRiskAction(null)}>
-              取消
-            </button>
-            <button
-              type="button"
-              className={riskAction?.action === "解除限制" ? buttonStyles.primary : buttonStyles.danger}
-              disabled={!riskReason.trim()}
-              onClick={() => {
-                if (!riskAction || !riskReason.trim()) return;
-                if (!hasPermission("risk.manage")) {
-                  deny(
-                    riskAction.action,
-                    riskAction.creator.id,
-                    mockFlags.permissionDenied === true
-                      ? "MOCK_FORCED_PERMISSION_DENIED"
-                      : "RBAC policy denied after role change",
-                  );
-                  setRiskAction(null);
-                  return;
-                }
-                setRiskRestrictions((current) => {
-                  if (riskAction.action !== "解除限制") {
-                    return {
-                      ...current,
-                      [riskAction.creator.id]: riskAction.action,
-                    };
-                  }
-                  return {
-                    ...current,
-                    [riskAction.creator.id]: "已解除限制",
-                  };
-                });
-                recordAudit(riskAction.action, riskAction.creator.id, "成功", riskReason);
-                setToast({
-                  tone: "success",
-                  title: `${riskAction.action}已生效`,
-                  detail: "仅更新本地 Mock 账号状态，未调用真实身份或钱包服务。",
-                });
-                setRiskAction(null);
-              }}
-            >
-              <ShieldAlert className="h-4 w-4" />
-              确认处置
-            </button>
-          </div>
-        }
-      >
-        {riskAction && (
-          <div className="space-y-4">
-            <div className="grid gap-3 rounded-xl border border-[#dce3df] bg-[#f7faf8] p-4 sm:grid-cols-3">
-              <div>
-                <p className="text-xs text-[#7a8681]">账号</p>
-                <p className="mt-1 font-semibold text-[#2e4137]">{riskAction.creator.id}</p>
-              </div>
-              <div>
-                <p className="text-xs text-[#7a8681]">当前状态</p>
-                <p className="mt-1 font-semibold text-[#2e4137]">{riskAction.creator.accountStatus}</p>
-              </div>
-              <div>
-                <p className="text-xs text-[#7a8681]">处置后</p>
-                <p className="mt-1 font-semibold text-[#9c2f28]">{riskAction.action}</p>
-              </div>
-            </div>
-            <Field label="处置理由" required>
-              <textarea
-                className={cn(inputClass, "min-h-28 py-3")}
-                value={riskReason}
-                onChange={(event) => setRiskReason(event.target.value)}
-                placeholder="填写可审计、可复核的事实依据"
-              />
-            </Field>
-          </div>
-        )}
-      </Modal>
-
-      <Modal
-        open={exportModal}
-        title="二次确认敏感审计导出"
-        description="导出可能包含账号、钱包修改与剧本访问记录。仅为本地演示，不会生成真实数据文件。"
-        onClose={() => setExportModal(false)}
-        footer={
-          <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-            <button type="button" className={buttonStyles.secondary} onClick={() => setExportModal(false)}>
-              取消
-            </button>
-            <button
-              type="button"
-              className={buttonStyles.warning}
-              disabled={!exportAcknowledged}
-              onClick={() => {
-                if (!hasPermission("audit.export")) {
-                  deny(
-                    "敏感审计导出",
-                    "AUDIT:EXPORT",
-                    mockFlags.permissionDenied === true
-                      ? "MOCK_FORCED_PERMISSION_DENIED"
-                      : "RBAC policy denied after role change",
-                  );
-                  setExportModal(false);
-                  setExportAcknowledged(false);
-                  return;
-                }
-                setExportModal(false);
-                recordAudit("敏感审计导出", "AUDIT:EXPORT", "成功", "Mock export only; no file persisted");
-                setToast({
-                  tone: "success",
-                  title: "已生成 Mock 导出记录",
-                  detail: "为避免泄露，本 Demo 未写入真实文件或用户数据。",
-                });
-              }}
-            >
-              <Download className="h-4 w-4" />
-              确认演示导出
-            </button>
-          </div>
-        }
-      >
-        <div className="space-y-4">
-          <div className="flex gap-3 rounded-xl border border-[#efd999] bg-[#fff9e9] p-4 text-sm leading-6 text-[#755312]">
-            <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0" />
-            导出范围：当前筛选条件下的审计事件，包含人员、任务、账号、事件类型与时间戳。
-          </div>
-          <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-[#dce3df] p-4 outline-none focus-within:ring-2 focus-within:ring-[#16765b]">
-            <input
-              type="checkbox"
-              checked={exportAcknowledged}
-              onChange={(event) => setExportAcknowledged(event.target.checked)}
-              className="mt-0.5 h-4 w-4 accent-[#16644e]"
-            />
-            <span className="text-sm leading-6 text-[#45554e]">
-              我确认导出目的符合最小权限原则，并了解本次操作会生成独立审计记录。
-            </span>
-          </label>
-        </div>
       </Modal>
 
       {toast && (
