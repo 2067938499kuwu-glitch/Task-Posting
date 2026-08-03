@@ -7,25 +7,13 @@ const messages = {
   "zh-CN": {
     client: "客户端",
     admin: "管理端",
-    mockEnvironment: "本地 Mock 环境",
-    timezone: "用户所在时区",
-    utc: "协调世界时（UTC）",
     localeLabel: "界面语言",
-    mockDisclaimer:
-      "演示环境：链上交易、KYC、钱包风险与通知均为可切换 Mock，不会产生真实资金或身份验证。",
-    developerDemo: "开发者演示",
     demoRole: "演示角色",
   },
   en: {
     client: "Creator",
     admin: "Admin",
-    mockEnvironment: "Local mock environment",
-    timezone: "Local time zone",
-    utc: "Coordinated Universal Time (UTC)",
     localeLabel: "Interface language",
-    mockDisclaimer:
-      "Demo only: chain, KYC, wallet risk and notifications are simulated. No real funds or identity checks.",
-    developerDemo: "Demo controls",
     demoRole: "Demo role",
   },
 } as const;

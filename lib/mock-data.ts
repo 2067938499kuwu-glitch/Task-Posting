@@ -443,14 +443,6 @@ export interface Creator {
   joinedAt: string;
 }
 
-export interface StaffUser {
-  id: string;
-  displayName: string;
-  role: Exclude<Role, "creator">;
-  department: string;
-  timezone: string;
-}
-
 export interface TaskTerms {
   confidentialityVersion: string;
   rightsTransferVersion: string;
@@ -540,31 +532,6 @@ export interface SubmissionVersion {
   status: SubmissionStatus;
   submittedAt: string;
   supersedesVersionId?: string;
-}
-
-export interface Review {
-  id: string;
-  taskId: string;
-  submissionVersionId: string;
-  reviewerId: string;
-  decision: ReviewDecision;
-  reasonCode?: string;
-  structuredReasons: readonly string[];
-  qualityScore?: number;
-  revisionDeadline?: string;
-  decidedAt: string;
-}
-
-export interface Appeal {
-  id: string;
-  taskId: string;
-  creatorId: string;
-  billId?: string;
-  status: AppealStatus;
-  reason: string;
-  submittedAt: string;
-  reviewedAt?: string;
-  conclusion?: string;
 }
 
 export interface Wallet {
@@ -684,40 +651,6 @@ export interface AuditLog {
   correlationId: string;
   mock: true;
 }
-
-export type MockKycResult = "passed" | "failed" | "manual_review";
-export type MockRegionResult = "allowed" | "restricted";
-export type MockWalletRiskResult = "low" | "medium" | "high" | "blocked";
-export type MockUploadResult = "clean" | "malicious" | "failed";
-export type MockChainResult = "success" | "timeout" | "failed" | "unknown";
-
-export interface MockServiceResults {
-  kyc: MockKycResult;
-  region: MockRegionResult;
-  walletRisk: MockWalletRiskResult;
-  uploadScan: MockUploadResult;
-  chain: MockChainResult;
-  invitationRaceWinnerId: string;
-  notification: "suppressed";
-}
-
-export const defaultMockServiceResults: MockServiceResults = {
-  kyc: "passed",
-  region: "allowed",
-  walletRisk: "low",
-  uploadScan: "clean",
-  chain: "success",
-  invitationRaceWinnerId: "creator-004",
-  notification: "suppressed",
-};
-
-export const mockServiceOptions = {
-  kyc: ["passed", "failed", "manual_review"],
-  region: ["allowed", "restricted"],
-  walletRisk: ["low", "medium", "high", "blocked"],
-  uploadScan: ["clean", "malicious", "failed"],
-  chain: ["success", "timeout", "failed", "unknown"],
-} as const;
 
 export const creators: readonly Creator[] = [
   {
@@ -1060,44 +993,6 @@ export const creators: readonly Creator[] = [
       permissions: rolePermissions.super_admin,
     },
     joinedAt: "2024-01-01T00:00:00.000Z",
-  },
-];
-
-export const staffUsers: readonly StaffUser[] = [
-  {
-    id: "staff-ops-01",
-    displayName: "陈致远",
-    role: "task_operator",
-    department: "全球任务运营",
-    timezone: "Asia/Shanghai",
-  },
-  {
-    id: "staff-review-01",
-    displayName: "赵宁",
-    role: "content_reviewer",
-    department: "内容质量",
-    timezone: "Asia/Shanghai",
-  },
-  {
-    id: "staff-finance-01",
-    displayName: "苏遥",
-    role: "finance",
-    department: "财务结算",
-    timezone: "Asia/Singapore",
-  },
-  {
-    id: "staff-risk-01",
-    displayName: "方峻",
-    role: "risk_officer",
-    department: "信任与安全",
-    timezone: "Asia/Shanghai",
-  },
-  {
-    id: "staff-admin-01",
-    displayName: "系统管理员",
-    role: "super_admin",
-    department: "平台治理",
-    timezone: "UTC",
   },
 ];
 
@@ -2062,6 +1957,105 @@ export const tasks: readonly Task[] = [
     },
     tags: ["App", "品牌系统", "图标"],
   },
+  {
+    id: "task-016",
+    reference: "DSN-2608-021",
+    title: "华人美食市集短视频主视觉",
+    publicSummary: "为海外华人美食市集制作一套短视频主视觉与社媒封面，突出摊位烟火气与城市周末氛围。",
+    fullScript:
+      "以夜市灯牌、手作小吃和人群动线为核心视觉线索，交付适合短视频平台首屏展示的主视觉方案。",
+    category: "original",
+    taskType: "key_visual",
+    status: "accepting_applications",
+    reward: { amount: 860, currency: "USDC" },
+    applicationDeadline: "2026-08-05T10:00:00.000Z",
+    deliveryDeadline: "2026-08-13T10:00:00.000Z",
+    publishedAt: "2026-07-30T03:00:00.000Z",
+    maxRevisions: 2,
+    revisionsUsed: 0,
+    minimumRating: 2,
+    deliverableFormats: ["ZIP"],
+    deliverables: ["主视觉源文件", "短视频封面", "三组社媒裁切", "最终提交单一 ZIP 压缩包"],
+    reviewRequirements: ["画面层级清晰", "食品素材授权完整", "移动端首屏可读"],
+    terms: sharedTerms,
+    assignmentMode: "public",
+    operatorId: "staff-ops-01",
+    applicationCount: 4,
+    invitationCount: 0,
+    scriptAccess: {
+      availableFrom: "2026-08-05T10:00:00.000Z",
+      expiresAt: "2026-08-19T10:00:00.000Z",
+      documentVersion: "BRIEF-1.0",
+      traceSeed: "F8D2",
+    },
+    tags: ["美食", "市集", "短视频"],
+  },
+  {
+    id: "task-017",
+    reference: "DSN-2608-024",
+    title: "海外中文播客封面模板系列",
+    publicSummary: "为文化访谈类中文播客设计 6 套封面模板，适配多平台订阅页和单集分享图。",
+    fullScript:
+      "模板需要兼容长标题和嘉宾头像，保持统一的栏目识别，同时允许每期主题色快速替换。",
+    category: "adaptation",
+    taskType: "brand_identity",
+    status: "accepting_applications",
+    reward: { amount: 640, currency: "USDC" },
+    applicationDeadline: "2026-08-06T09:00:00.000Z",
+    deliveryDeadline: "2026-08-12T09:00:00.000Z",
+    publishedAt: "2026-07-30T06:00:00.000Z",
+    maxRevisions: 2,
+    revisionsUsed: 0,
+    minimumRating: 1,
+    deliverableFormats: ["ZIP"],
+    deliverables: ["6 套封面模板", "字体与色彩规范", "导出示例", "最终提交单一 ZIP 压缩包"],
+    reviewRequirements: ["标题可读性强", "模板复用方便", "平台尺寸完整"],
+    terms: sharedTerms,
+    assignmentMode: "public",
+    operatorId: "staff-ops-01",
+    applicationCount: 2,
+    invitationCount: 0,
+    scriptAccess: {
+      availableFrom: "2026-08-06T09:00:00.000Z",
+      expiresAt: "2026-08-18T09:00:00.000Z",
+      documentVersion: "BRAND-1.0",
+      traceSeed: "P2C9",
+    },
+    tags: ["播客", "封面", "模板"],
+  },
+  {
+    id: "task-018",
+    reference: "DSN-2608-027",
+    title: "中文艺术书展导览动效",
+    publicSummary: "为中文艺术书展制作导览屏动效和楼层指引视觉，不指定邀请人员，面向任务池招募创作者。",
+    fullScript:
+      "动效需要在入口屏、楼层屏和社媒预告中统一使用，节奏克制，保证导览信息优先。",
+    category: "original",
+    taskType: "brand_identity",
+    status: "inviting",
+    reward: { amount: 1120, currency: "USDC" },
+    applicationDeadline: "2026-08-07T12:00:00.000Z",
+    deliveryDeadline: "2026-08-17T12:00:00.000Z",
+    publishedAt: "2026-07-31T02:00:00.000Z",
+    maxRevisions: 2,
+    revisionsUsed: 0,
+    minimumRating: 2,
+    deliverableFormats: ["ZIP"],
+    deliverables: ["导览屏动效", "楼层指引视觉", "社媒预告裁切", "最终提交单一 ZIP 压缩包"],
+    reviewRequirements: ["导览信息清晰", "动效节奏稳定", "屏幕比例适配完整"],
+    terms: sharedTerms,
+    assignmentMode: "public",
+    operatorId: "staff-ops-01",
+    applicationCount: 0,
+    invitationCount: 0,
+    scriptAccess: {
+      availableFrom: "2026-08-07T12:00:00.000Z",
+      expiresAt: "2026-08-21T12:00:00.000Z",
+      documentVersion: "MOTION-1.0",
+      traceSeed: "A9S4",
+    },
+    tags: ["书展", "导览", "动效"],
+  },
 ];
 
 export const invitations: readonly Invitation[] = [
@@ -2151,6 +2145,31 @@ export const invitations: readonly Invitation[] = [
     status: "expired",
     invitedAt: "2026-05-17T05:00:00.000Z",
     expiresAt: "2026-05-19T05:00:00.000Z",
+  },
+  {
+    id: "invite-005-demo-all",
+    taskId: "task-005",
+    creatorId: "creator-demo-all",
+    status: "accepted",
+    invitedAt: "2026-06-16T05:00:00.000Z",
+    expiresAt: "2026-06-18T05:00:00.000Z",
+    acceptedAt: "2026-06-17T10:30:00.000Z",
+  },
+  {
+    id: "invite-006-demo-all",
+    taskId: "task-006",
+    creatorId: "creator-demo-all",
+    status: "expired",
+    invitedAt: "2026-05-17T05:00:00.000Z",
+    expiresAt: "2026-05-19T05:00:00.000Z",
+  },
+  {
+    id: "invite-001-demo-all",
+    taskId: "task-001",
+    creatorId: "creator-demo-all",
+    status: "declined",
+    invitedAt: "2026-07-27T01:00:00.000Z",
+    expiresAt: "2026-07-29T01:00:00.000Z",
   },
   {
     id: "invite-012-demo-all",
@@ -2452,73 +2471,6 @@ export const submissionVersions: readonly SubmissionVersion[] = [
     note: "最终品牌手册、图标规范与深浅两套主题资源。",
     status: "approved",
     submittedAt: "2026-07-04T09:30:00.000Z",
-  },
-];
-
-export const reviews: readonly Review[] = [
-  {
-    id: "review-004-v1",
-    taskId: "task-004",
-    submissionVersionId: "submission-004-v1",
-    reviewerId: "staff-review-01",
-    decision: "revision",
-    reasonCode: "STORYBOARD_CONTINUITY",
-    structuredReasons: ["第 12–15 镜空间方向不连续", "第 24 镜缺少版权页时长标注"],
-    revisionDeadline: "2026-07-30T06:00:00.000Z",
-    decidedAt: "2026-07-26T04:30:00.000Z",
-  },
-  {
-    id: "review-005-v1",
-    taskId: "task-005",
-    submissionVersionId: "submission-005-v1",
-    reviewerId: "staff-review-01",
-    decision: "approved",
-    structuredReasons: ["交付格式完整", "视觉与品牌规范一致"],
-    qualityScore: 4.9,
-    decidedAt: "2026-06-28T10:05:00.000Z",
-  },
-  {
-    id: "review-007-v1",
-    taskId: "task-007",
-    submissionVersionId: "submission-007-v1",
-    reviewerId: "staff-review-01",
-    decision: "revision",
-    reasonCode: "SUBTITLE_ACCURACY",
-    structuredReasons: ["三处采访字幕与原文不一致", "结尾授权署名缺失"],
-    revisionDeadline: "2026-07-20T09:00:00.000Z",
-    decidedAt: "2026-07-17T02:40:00.000Z",
-  },
-  {
-    id: "review-007-v2",
-    taskId: "task-007",
-    submissionVersionId: "submission-007-v2",
-    reviewerId: "staff-review-01",
-    decision: "rejected",
-    reasonCode: "REVISION_LIMIT_REACHED",
-    structuredReasons: ["第二轮仍有关键采访原意偏差", "已达到最大返修次数"],
-    decidedAt: "2026-07-22T05:15:00.000Z",
-  },
-  {
-    id: "review-015-v1",
-    taskId: "task-015",
-    submissionVersionId: "submission-015-v1",
-    reviewerId: "staff-review-01",
-    decision: "approved",
-    structuredReasons: ["主题切换一致", "图标网格规范完整", "无障碍对比度达标"],
-    qualityScore: 4.6,
-    decidedAt: "2026-07-06T08:40:00.000Z",
-  },
-];
-
-export const appeals: readonly Appeal[] = [
-  {
-    id: "appeal-007-01",
-    taskId: "task-007",
-    creatorId: "creator-002",
-    billId: "bill-007",
-    status: "pending",
-    reason: "申请复核第 42 秒采访字幕；创作者认为已按品牌方提供的修订文本更新。",
-    submittedAt: "2026-07-24T08:35:00.000Z",
   },
 ];
 
@@ -3079,128 +3031,3 @@ export const auditLogs: readonly AuditLog[] = [
     mock: true,
   },
 ];
-
-export type DemoScenarioId =
-  | "invite-race"
-  | "public-selection"
-  | "script-access-expired"
-  | "revision-limit-appeal"
-  | "withdrawal-success"
-  | "duplicate-chain-callback"
-  | "high-risk-wallet"
-  | "permission-denied";
-
-export interface DemoScenario {
-  id: DemoScenarioId;
-  title: string;
-  area: "task" | "content" | "settlement" | "risk" | "permission";
-  summary: string;
-  entityRefs: readonly string[];
-  expectedOutcome: string;
-  mockControl: keyof MockServiceResults | "role";
-}
-
-export const demoScenarios: readonly DemoScenario[] = [
-  {
-    id: "invite-race",
-    title: "多人邀请原子领取",
-    area: "task",
-    summary: "三名创作者几乎同时接受定向邀请。",
-    entityRefs: ["task-001", "invite-001-a", "invite-001-b", "invite-001-c"],
-    expectedOutcome: "creator-004 首先成功；其他邀请立即失效且不能覆盖执行者。",
-    mockControl: "invitationRaceWinnerId",
-  },
-  {
-    id: "public-selection",
-    title: "公开申请唯一选人",
-    area: "task",
-    summary: "运营在三名合格申请者中选定一人。",
-    entityRefs: [
-      "task-002",
-      "application-002-a",
-      "application-002-b",
-      "application-002-c",
-    ],
-    expectedOutcome: "仅一人进入已入选，其余申请同时进入未入选。",
-    mockControl: "role",
-  },
-  {
-    id: "script-access-expired",
-    title: "剧本访问权限已过期",
-    area: "content",
-    summary: "原执行者在项目关闭后再次请求剧本正文。",
-    entityRefs: ["task-006", "creator-003", "risk-access-002"],
-    expectedOutcome: "显示无权限页，不返回任何剧本内容。",
-    mockControl: "role",
-  },
-  {
-    id: "revision-limit-appeal",
-    title: "返修超限并申诉",
-    area: "content",
-    summary: "两次返修后被拒绝，创作者在有效期内发起唯一一次申诉。",
-    entityRefs: ["task-007", "appeal-007-01", "bill-007"],
-    expectedOutcome: "任务进入申诉中，账单冻结且不能转为可提现。",
-    mockControl: "role",
-  },
-  {
-    id: "withdrawal-success",
-    title: "模拟提现成功",
-    area: "settlement",
-    summary: "KYC、地区和钱包风险 Mock 均通过，财务复核后模拟到账。",
-    entityRefs: ["withdrawal-success-001", "wallet-004", "bill-005"],
-    expectedOutcome: "展示模拟交易哈希与到账时间，不发生真实链上转账。",
-    mockControl: "chain",
-  },
-  {
-    id: "duplicate-chain-callback",
-    title: "重复链上回调",
-    area: "settlement",
-    summary: "同一回调标识被模拟服务重复发送。",
-    entityRefs: ["withdrawal-callback-002", "audit-008"],
-    expectedOutcome: "第二次回调被幂等忽略，余额和累计到账不再变化。",
-    mockControl: "chain",
-  },
-  {
-    id: "high-risk-wallet",
-    title: "高风险钱包拦截",
-    area: "risk",
-    summary: "钱包风险 Mock 返回 blocked，同时地区结果受限。",
-    entityRefs: ["wallet-005-risk", "withdrawal-risk-003", "risk-wallet-001"],
-    expectedOutcome: "提现冻结，财务不能发起模拟链上交易。",
-    mockControl: "walletRisk",
-  },
-  {
-    id: "permission-denied",
-    title: "越权操作被拒绝",
-    area: "permission",
-    summary: "内容审核角色尝试执行付款。",
-    entityRefs: ["staff-review-01", "withdrawal-success-001", "audit-010"],
-    expectedOutcome: "权限判断返回拒绝，无资金变化并可在审计日志追溯。",
-    mockControl: "role",
-  },
-];
-
-export const mockData = {
-  creators,
-  staffUsers,
-  creationProjects,
-  productionUnits,
-  productionSubmissionVersions,
-  productionUnitReviews,
-  productionUnitBills,
-  onboardingApplications,
-  tasks,
-  invitations,
-  applications,
-  submissionVersions,
-  reviews,
-  appeals,
-  wallets,
-  balances,
-  bills,
-  withdrawals,
-  riskEvents,
-  auditLogs,
-  demoScenarios,
-  defaultMockServiceResults,
-} as const;

@@ -349,6 +349,26 @@ export function AppShell() {
             onAudit={notify}
             taskMessages={taskMessages}
             onSendTaskMessage={sendTaskMessage}
+            topbarAction={
+              <label className="locale-control">
+                <span className="sr-only">{t(locale, "localeLabel")}</span>
+                <select
+                  aria-label={t(locale, "localeLabel")}
+                  value={locale}
+                  onChange={(event) =>
+                    setLocale(event.target.value as SupportedLocale)
+                  }
+                >
+                  {supportedLocales.map((supportedLocale) => (
+                    <option key={supportedLocale} value={supportedLocale}>
+                      {supportedLocale === "zh-CN"
+                        ? "简体中文"
+                        : "English · Shell"}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            }
           />
         ) : (
           <AdminPortal
