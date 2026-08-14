@@ -129,12 +129,30 @@ export type TaskStatus =
   | "appealing"
   | "completed";
 
+export type TaskDisplayStatus =
+  | "招募"
+  | "制作"
+  | "审核"
+  | "延期"
+  | "已拒绝"
+  | "已完成"
+  | "已终止";
+
+export const taskDisplayStatuses: readonly TaskDisplayStatus[] = [
+  "招募",
+  "制作",
+  "审核",
+  "延期",
+  "已拒绝",
+  "已完成",
+  "已终止",
+];
+
 export type SettlementStatus =
   | "not_generated"
   | "pending_effective"
   | "withdrawable"
   | "withdrawal_review"
-  | "risk_frozen"
   | "on_chain"
   | "arrived"
   | "failed_pending";
@@ -147,21 +165,21 @@ export type AccountStatus =
   | "manual_review"
   | "closed";
 
-export const taskStatusLabels: Record<TaskStatus, string> = {
-  draft: "草稿",
-  pending_publish_review: "待发布审核",
-  inviting: "邀请中",
-  accepting_applications: "申请中",
-  pending_selection: "待选人",
-  assigned: "已分配",
-  in_progress: "创作中",
-  submitted: "已提交",
-  under_review: "审核中",
-  revision: "返修中",
-  approved: "已通过",
-  failed: "失败",
-  cancelled: "已取消",
-  appealing: "申诉中",
+export const taskStatusLabels: Record<TaskStatus, TaskDisplayStatus> = {
+  draft: "招募",
+  pending_publish_review: "招募",
+  inviting: "招募",
+  accepting_applications: "招募",
+  pending_selection: "招募",
+  assigned: "制作",
+  in_progress: "制作",
+  submitted: "审核",
+  under_review: "审核",
+  revision: "制作",
+  approved: "已完成",
+  failed: "已拒绝",
+  cancelled: "已终止",
+  appealing: "审核",
   completed: "已完成",
 };
 
@@ -170,7 +188,6 @@ export const settlementStatusLabels: Record<SettlementStatus, string> = {
   pending_effective: "待生效",
   withdrawable: "可提现",
   withdrawal_review: "提现审核中",
-  risk_frozen: "风险冻结",
   on_chain: "链上处理中",
   arrived: "已到账",
   failed_pending: "失败待处理",
@@ -185,12 +202,6 @@ export const accountStatusLabels: Record<AccountStatus, string> = {
   closed: "注销",
 };
 
-export type KycStatus =
-  | "not_started"
-  | "pending"
-  | "passed"
-  | "failed"
-  | "manual_review";
 export type RiskLevel = "low" | "medium" | "high" | "blocked";
 export type TaskCategory = "original" | "adaptation";
 export type AssignmentMode = "public" | "invite";
@@ -216,7 +227,6 @@ export type ReviewDecision = "approved" | "revision" | "rejected";
 export type AppealStatus = "pending" | "upheld" | "overturned" | "expired";
 export type WithdrawalStatus =
   | "review"
-  | "risk_frozen"
   | "on_chain"
   | "arrived"
   | "failed_pending";
@@ -260,6 +270,81 @@ export type OnboardingReviewDecision =
   | "approved"
   | "supplement_requested"
   | "rejected";
+
+export const creationProjectStatusLabels: Record<CreationProjectStatus, TaskDisplayStatus> = {
+  draft: "招募",
+  active: "制作",
+  awaiting_continuation: "审核",
+  completed: "已完成",
+  terminated: "已终止",
+};
+
+export const productionUnitStatusLabels: Record<ProductionUnitStatus, TaskDisplayStatus> = {
+  planned: "招募",
+  ready_to_assign: "招募",
+  assigned: "制作",
+  in_progress: "制作",
+  submitted: "审核",
+  under_review: "审核",
+  revision: "制作",
+  approved: "已完成",
+  rejected: "已拒绝",
+  delayed: "延期",
+  completed: "已完成",
+  cancelled: "已终止",
+};
+
+const legacyTaskStatusLabels: Record<string, TaskDisplayStatus> = {
+  草稿: "招募",
+  待发布审核: "招募",
+  邀请中: "招募",
+  申请中: "招募",
+  待选人: "招募",
+  待分配: "招募",
+  待放行: "招募",
+  未开始: "招募",
+  已分配: "制作",
+  创作中: "制作",
+  返修中: "制作",
+  已提交: "审核",
+  审核中: "审核",
+  待审核: "审核",
+  申诉中: "审核",
+  待续作决定: "审核",
+  已通过: "已完成",
+  已结算: "已完成",
+  已延期: "延期",
+  未通过: "已拒绝",
+  失败: "已拒绝",
+  已取消: "已终止",
+  项目终止: "已终止",
+};
+
+export function isTaskStatusInput(status: string) {
+  return (
+    status in taskStatusLabels ||
+    status in creationProjectStatusLabels ||
+    status in productionUnitStatusLabels ||
+    status in legacyTaskStatusLabels ||
+    taskDisplayStatuses.includes(status as TaskDisplayStatus)
+  );
+}
+
+/**
+ * Canonical task-facing status label shared by the client and admin portals.
+ * Chinese display values pass through unchanged for local UI-only mock rows.
+ */
+export function getTaskDisplayStatus(status: string): TaskDisplayStatus {
+  return (
+    taskStatusLabels[status as TaskStatus] ??
+    creationProjectStatusLabels[status as CreationProjectStatus] ??
+    productionUnitStatusLabels[status as ProductionUnitStatus] ??
+    legacyTaskStatusLabels[status] ??
+    (taskDisplayStatuses.includes(status as TaskDisplayStatus)
+      ? (status as TaskDisplayStatus)
+      : "招募")
+  );
+}
 
 export interface Money {
   amount: number;
@@ -430,7 +515,6 @@ export interface Creator {
   performance: CreatorPerformance;
   accountStatus: AccountStatus;
   onboardingStatus?: OnboardingStatus;
-  kycStatus: KycStatus;
   regionEligible: boolean;
   restrictionReason?: string;
   demoAccess?: {
@@ -568,7 +652,6 @@ export interface Bill {
 }
 
 export interface ComplianceSnapshot {
-  kyc: "passed" | "failed" | "pending" | "manual_review";
   region: "allowed" | "restricted";
   walletRisk: RiskLevel;
   checkedAt: string;
@@ -595,7 +678,6 @@ export interface Withdrawal {
 }
 
 export type RiskEventType =
-  | "kyc_review"
   | "restricted_region"
   | "high_risk_wallet"
   | "anomalous_login"
@@ -673,9 +755,8 @@ export const creators: readonly Creator[] = [
     },
     accountStatus: "unverified",
     onboardingStatus: "pending_review",
-    kycStatus: "pending",
     regionEligible: true,
-    restrictionReason: "身份验证尚未完成，暂不可领取高报酬任务",
+    restrictionReason: "入驻审核尚未完成，暂不可领取高报酬任务",
     joinedAt: "2026-07-11T02:18:00.000Z",
   },
   {
@@ -709,7 +790,6 @@ export const creators: readonly Creator[] = [
       qualityScore: 3.4,
     },
     accountStatus: "normal",
-    kycStatus: "passed",
     regionEligible: true,
     joinedAt: "2026-02-14T15:30:00.000Z",
   },
@@ -744,7 +824,6 @@ export const creators: readonly Creator[] = [
       qualityScore: 4.3,
     },
     accountStatus: "normal",
-    kycStatus: "passed",
     regionEligible: true,
     joinedAt: "2025-10-08T07:40:00.000Z",
   },
@@ -779,7 +858,6 @@ export const creators: readonly Creator[] = [
       qualityScore: 4.9,
     },
     accountStatus: "normal",
-    kycStatus: "passed",
     regionEligible: true,
     joinedAt: "2024-11-19T22:10:00.000Z",
   },
@@ -805,7 +883,6 @@ export const creators: readonly Creator[] = [
       qualityScore: 4.6,
     },
     accountStatus: "orders_restricted",
-    kycStatus: "passed",
     regionEligible: false,
     restrictionReason: "地区合规结果待人工复核，暂时限制接单",
     joinedAt: "2025-06-08T04:55:00.000Z",
@@ -841,7 +918,6 @@ export const creators: readonly Creator[] = [
       qualityScore: 3.8,
     },
     accountStatus: "withdrawals_restricted",
-    kycStatus: "manual_review",
     regionEligible: true,
     restrictionReason: "疑似剧本泄密事件调查中，账号已限制提现",
     joinedAt: "2025-12-21T09:40:00.000Z",
@@ -877,7 +953,6 @@ export const creators: readonly Creator[] = [
       qualityScore: 4.2,
     },
     accountStatus: "normal",
-    kycStatus: "passed",
     regionEligible: true,
     joinedAt: "2025-08-15T10:20:00.000Z",
   },
@@ -904,9 +979,8 @@ export const creators: readonly Creator[] = [
     },
     accountStatus: "unverified",
     onboardingStatus: "pending_review",
-    kycStatus: "pending",
     regionEligible: true,
-    restrictionReason: "身份验证尚未完成，暂不可领取高报酬任务",
+    restrictionReason: "入驻审核尚未完成，暂不可领取高报酬任务",
     joinedAt: "2026-07-26T02:18:00.000Z",
   },
   {
@@ -940,7 +1014,6 @@ export const creators: readonly Creator[] = [
       qualityScore: 4.6,
     },
     accountStatus: "normal",
-    kycStatus: "passed",
     regionEligible: true,
     joinedAt: "2025-03-02T07:30:00.000Z",
   },
@@ -975,7 +1048,6 @@ export const creators: readonly Creator[] = [
       qualityScore: 5,
     },
     accountStatus: "normal",
-    kycStatus: "passed",
     regionEligible: true,
     demoAccess: {
       allRolesEnabled: true,
@@ -1411,7 +1483,7 @@ export const onboardingApplications: readonly CreatorOnboardingApplication[] = [
     id: "onboarding-creator-001",
     creatorId: "creator-001",
     status: "pending_review",
-    statement: "曾参与短剧分集梗概与对白创作，申请加入剧本创作者任务池。",
+    statement: "曾参与短剧分集梗概与对白创作，申请加入剧本创作者接单广场。",
     works: [
       {
         id: "portfolio-creator-001-01",
@@ -1510,7 +1582,7 @@ export const tasks: readonly Task[] = [
       documentVersion: "BRIEF-2.0",
       traceSeed: "M4K8",
     },
-    tags: ["文化展", "海报", "印刷"],
+    tags: ["文化展", "海报", "印刷", "急单"],
   },
   {
     id: "task-003",
@@ -1613,7 +1685,7 @@ export const tasks: readonly Task[] = [
       documentVersion: "BRIEF-3.2",
       traceSeed: "P8V5",
     },
-    tags: ["包装", "电商", "节气"],
+    tags: ["包装", "电商", "节气", "精品"],
   },
   {
     id: "task-006",
@@ -1783,7 +1855,7 @@ export const tasks: readonly Task[] = [
       documentVersion: "BRIEF-0.8",
       traceSeed: "R6K1",
     },
-    tags: ["书店", "阅读", "主视觉"],
+    tags: ["书店", "阅读", "主视觉", "急单"],
   },
   {
     id: "task-011",
@@ -1816,7 +1888,7 @@ export const tasks: readonly Task[] = [
       documentVersion: "SCRIPT-1.1",
       traceSeed: "L7Q2",
     },
-    tags: ["非遗", "漆器", "纪录"],
+    tags: ["非遗", "漆器", "纪录", "精品"],
   },
   {
     id: "task-012",
@@ -2024,7 +2096,7 @@ export const tasks: readonly Task[] = [
     id: "task-018",
     reference: "DSN-2608-027",
     title: "中文艺术书展导览动效",
-    publicSummary: "为中文艺术书展制作导览屏动效和楼层指引视觉，不指定邀请人员，面向任务池招募创作者。",
+    publicSummary: "为中文艺术书展制作导览屏动效和楼层指引视觉，不指定邀请人员，面向接单广场招募创作者。",
     fullScript:
       "动效需要在入口屏、楼层屏和社媒预告中统一使用，节奏克制，保证导览信息优先。",
     category: "original",
@@ -2641,7 +2713,7 @@ export const bills: readonly Bill[] = [
     taskId: "task-007",
     creatorId: "creator-002",
     amount: { amount: 760, currency: "USDC" },
-    status: "risk_frozen",
+    status: "pending_effective",
     frozenReason: "申诉复核中，结算不得生效",
     createdAt: "2026-07-22T05:15:00.000Z",
     updatedAt: "2026-07-24T08:35:00.000Z",
@@ -2696,7 +2768,6 @@ export const withdrawals: readonly Withdrawal[] = [
     status: "arrived",
     idempotencyKey: "idem-creator004-20260708-001",
     compliance: {
-      kyc: "passed",
       region: "allowed",
       walletRisk: "low",
       checkedAt: "2026-07-08T07:00:00.000Z",
@@ -2719,7 +2790,6 @@ export const withdrawals: readonly Withdrawal[] = [
     status: "arrived",
     idempotencyKey: "idem-creator003-20260721-002",
     compliance: {
-      kyc: "passed",
       region: "allowed",
       walletRisk: "low",
       checkedAt: "2026-07-21T03:30:00.000Z",
@@ -2739,10 +2809,9 @@ export const withdrawals: readonly Withdrawal[] = [
     walletId: "wallet-005-risk",
     amount: { amount: 300, currency: "USDC" },
     mockFee: { amount: 2.8, currency: "USDC" },
-    status: "risk_frozen",
+    status: "failed_pending",
     idempotencyKey: "idem-creator005-20260726-003",
     compliance: {
-      kyc: "passed",
       region: "restricted",
       walletRisk: "blocked",
       checkedAt: "2026-07-26T12:02:00.000Z",
@@ -2763,7 +2832,6 @@ export const withdrawals: readonly Withdrawal[] = [
     status: "arrived",
     idempotencyKey: "idem-creator007-20260714-001",
     compliance: {
-      kyc: "passed",
       region: "allowed",
       walletRisk: "low",
       checkedAt: "2026-07-14T06:00:00.000Z",
@@ -2836,7 +2904,7 @@ export const riskEvents: readonly RiskEvent[] = [
     severity: "warning",
     creatorId: "creator-008",
     status: "open",
-    summary: "新账号在德国注册后出现跨时区登录，等待身份验证。",
+    summary: "新账号在德国注册后出现跨时区登录，等待安全复核。",
     occurredAt: "2026-07-30T21:10:00.000Z",
   },
   {

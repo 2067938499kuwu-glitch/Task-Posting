@@ -1,26 +1,352 @@
 ⚠ Attempted to load @next/swc-win32-x64-msvc, but an error occurred: \\?\C:\Users\User\Desktop\Task Posting\node_modules\@next\swc-win32-x64-msvc\next-swc.win32-x64-msvc.node is not a valid Win32 application.
 \\?\C:\Users\User\Desktop\Task Posting\node_modules\@next\swc-win32-x64-msvc\next-swc.win32-x64-msvc.node
 ⚠ Fast Refresh had to perform a full reload due to a runtime error.
-[browser] Uncaught ReferenceError: messageTask is not defined
-    at AdminPortal (webpack-internal:///(app-pages-browser)/./components/admin/AdminPortal.tsx:12179:30)
-    at AppShell (webpack-internal:///(app-pages-browser)/./components/AppShell.tsx:562:103)
+⚠ Fast Refresh had to perform a full reload due to a runtime error.
+⚠ Fast Refresh had to perform a full reload due to a runtime error.
+⚠ Fast Refresh had to perform a full reload due to a runtime error.
+[browser] Uncaught ReferenceError: IdentityModal is not defined
+    at ClientPortal (webpack-internal:///(app-pages-browser)/./components/client/ClientPortal.tsx:12100:89)
+    at AppShell (webpack-internal:///(app-pages-browser)/./components/AppShell.tsx:518:125)
     at Home (about://React/Server/webpack-internal:///(rsc)/./app/page.tsx?4:11:87)
 ⚠ Fast Refresh had to perform a full reload due to a runtime error.
-[browser] Uncaught ReferenceError: messageTask is not defined
-    at AdminPortal (webpack-internal:///(app-pages-browser)/./components/admin/AdminPortal.tsx:12165:30)
-    at AppShell (webpack-internal:///(app-pages-browser)/./components/AppShell.tsx:562:103)
+⚠ Fast Refresh had to perform a full reload due to a runtime error.
+Error: Error: invalid type: unit value, expected usize
+    at ignore-listed frames
+⨯ unhandledRejection: Error: Error: invalid type: unit value, expected usize
+    at ignore-listed frames
+⨯ unhandledRejection:  Error: Error: invalid type: unit value, expected usize
+    at ignore-listed frames
+Error: Error: invalid type: unit value, expected usize
+    at ignore-listed frames
+⨯ unhandledRejection: Error: Error: invalid type: unit value, expected usize
+    at ignore-listed frames
+⨯ unhandledRejection:  Error: Error: invalid type: unit value, expected usize
+    at ignore-listed frames
+Error: Error: invalid type: unit value, expected usize
+    at ignore-listed frames
+⨯ unhandledRejection: Error: Error: invalid type: unit value, expected usize
+    at ignore-listed frames
+⨯ unhandledRejection:  Error: Error: invalid type: unit value, expected usize
+    at ignore-listed frames
+Error: Error: invalid type: unit value, expected usize
+    at ignore-listed frames
+⨯ unhandledRejection: Error: Error: invalid type: unit value, expected usize
+    at ignore-listed frames
+⨯ unhandledRejection:  Error: Error: invalid type: unit value, expected usize
+    at ignore-listed frames
+Error: Error: invalid type: unit value, expected usize
+    at ignore-listed frames
+⨯ unhandledRejection: Error: Error: invalid type: unit value, expected usize
+    at ignore-listed frames
+⨯ unhandledRejection:  Error: Error: invalid type: unit value, expected usize
+    at ignore-listed frames
+Error: Error: invalid type: unit value, expected usize
+    at ignore-listed frames
+⨯ unhandledRejection: Error: Error: invalid type: unit value, expected usize
+    at ignore-listed frames
+⨯ unhandledRejection:  Error: Error: invalid type: unit value, expected usize
+    at ignore-listed frames
+Error: Error: invalid type: unit value, expected usize
+    at ignore-listed frames
+⨯ unhandledRejection: Error: Error: invalid type: unit value, expected usize
+    at ignore-listed frames
+⨯ unhandledRejection:  Error: Error: invalid type: unit value, expected usize
+    at ignore-listed frames
+Error: Error: invalid type: unit value, expected usize
+    at ignore-listed frames
+⨯ unhandledRejection: Error: Error: invalid type: unit value, expected usize
+    at ignore-listed frames
+⨯ unhandledRejection:  Error: Error: invalid type: unit value, expected usize
+    at ignore-listed frames
+[browser] Uncaught ReferenceError: IdentityModal is not defined
+    at ClientPortal (webpack-internal:///(app-pages-browser)/./components/client/ClientPortal.tsx:12100:89)
+    at AppShell (webpack-internal:///(app-pages-browser)/./components/AppShell.tsx:518:125)
     at Home (about://React/Server/webpack-internal:///(rsc)/./app/page.tsx?4:11:87)
-[browser] ./components/admin/AdminPortal.tsx
-Error:   x Expected '</', got '}'
-      ,-[C:\Users\User\Desktop\Task Posting\components\admin\AdminPortal.tsx:3070:1]
- 3067 |                       </button>
- 3068 |                     </div>
- 3069 |                   </div>
- 3070 |                 )}
-      :                  ^
- 3071 | 
- 3072 |                 {!needsAssignment && !contractSigned && (
- 3072 |                   <div className="rounded-2xl border border-[#dfcf9e] bg-[#fff9e9] p-5">
+[browser] Uncaught ReferenceError: IdentityModal is not defined
+    at ClientPortal (webpack-internal:///(app-pages-browser)/./components/client/ClientPortal.tsx:12100:89)
+    at AppShell (webpack-internal:///(app-pages-browser)/./components/AppShell.tsx:518:125)
+    at Home (about://React/Server/webpack-internal:///(rsc)/./app/page.tsx?4:11:87)
+[browser] Uncaught ReferenceError: IdentityModal is not defined
+    at ClientPortal (webpack-internal:///(app-pages-browser)/./components/client/ClientPortal.tsx:12100:89)
+    at AppShell (webpack-internal:///(app-pages-browser)/./components/AppShell.tsx:518:125)
+    at Home (about://React/Server/webpack-internal:///(rsc)/./app/page.tsx?4:11:87)
+Error: Error: invalid type: unit value, expected usize
+    at ignore-listed frames
+⨯ unhandledRejection: Error: Error: invalid type: unit value, expected usize
+    at ignore-listed frames
+⨯ unhandledRejection:  Error: Error: invalid type: unit value, expected usize
+    at ignore-listed frames
+Error: Error: invalid type: unit value, expected usize
+    at ignore-listed frames
+⨯ unhandledRejection: Error: Error: invalid type: unit value, expected usize
+    at ignore-listed frames
+⨯ unhandledRejection:  Error: Error: invalid type: unit value, expected usize
+    at ignore-listed frames
+Error: Error: invalid type: unit value, expected usize
+    at ignore-listed frames
+⨯ unhandledRejection: Error: Error: invalid type: unit value, expected usize
+    at ignore-listed frames
+⨯ unhandledRejection:  Error: Error: invalid type: unit value, expected usize
+    at ignore-listed frames
+Error: Error: invalid type: unit value, expected usize
+    at ignore-listed frames
+⨯ unhandledRejection: Error: Error: invalid type: unit value, expected usize
+    at ignore-listed frames
+⨯ unhandledRejection:  Error: Error: invalid type: unit value, expected usize
+    at ignore-listed frames
+Error: Error: invalid type: unit value, expected usize
+    at ignore-listed frames
+⨯ unhandledRejection: Error: Error: invalid type: unit value, expected usize
+    at ignore-listed frames
+⨯ unhandledRejection:  Error: Error: invalid type: unit value, expected usize
+    at ignore-listed frames
+Error: Error: invalid type: unit value, expected usize
+    at ignore-listed frames
+⨯ unhandledRejection: Error: Error: invalid type: unit value, expected usize
+    at ignore-listed frames
+⨯ unhandledRejection:  Error: Error: invalid type: unit value, expected usize
+    at ignore-listed frames
+Error: Error: invalid type: unit value, expected usize
+    at ignore-listed frames
+⨯ unhandledRejection: Error: Error: invalid type: unit value, expected usize
+    at ignore-listed frames
+⨯ unhandledRejection:  Error: Error: invalid type: unit value, expected usize
+    at ignore-listed frames
+⚠ Fast Refresh had to perform a full reload due to a runtime error.
+⚠ Fast Refresh had to perform a full reload due to a runtime error.
+Error: Error: invalid type: unit value, expected usize
+    at ignore-listed frames
+⨯ unhandledRejection: Error: Error: invalid type: unit value, expected usize
+    at ignore-listed frames
+⨯ unhandledRejection:  Error: Error: invalid type: unit value, expected usize
+    at ignore-listed frames
+[browser] Uncaught ReferenceError: IdentityModal is not defined
+    at ClientPortal (webpack-internal:///(app-pages-browser)/./components/client/ClientPortal.tsx:12095:89)
+    at AppShell (webpack-internal:///(app-pages-browser)/./components/AppShell.tsx:518:125)
+    at Home (about://React/Server/webpack-internal:///(rsc)/./app/page.tsx?4:11:87)
+[browser] Uncaught ReferenceError: IdentityModal is not defined
+    at ClientPortal (webpack-internal:///(app-pages-browser)/./components/client/ClientPortal.tsx:12095:89)
+    at AppShell (webpack-internal:///(app-pages-browser)/./components/AppShell.tsx:518:125)
+    at Home (about://React/Server/webpack-internal:///(rsc)/./app/page.tsx?4:11:87)
+Error: Error: invalid type: unit value, expected usize
+    at ignore-listed frames
+⨯ unhandledRejection: Error: Error: invalid type: unit value, expected usize
+    at ignore-listed frames
+⨯ unhandledRejection:  Error: Error: invalid type: unit value, expected usize
+    at ignore-listed frames
+Error: Error: invalid type: unit value, expected usize
+    at ignore-listed frames
+⨯ unhandledRejection: Error: Error: invalid type: unit value, expected usize
+    at ignore-listed frames
+⨯ unhandledRejection:  Error: Error: invalid type: unit value, expected usize
+    at ignore-listed frames
+Error: Error: invalid type: unit value, expected usize
+    at ignore-listed frames
+⨯ unhandledRejection: Error: Error: invalid type: unit value, expected usize
+    at ignore-listed frames
+⨯ unhandledRejection:  Error: Error: invalid type: unit value, expected usize
+    at ignore-listed frames
+Error: Error: invalid type: unit value, expected usize
+    at ignore-listed frames
+⨯ unhandledRejection: Error: Error: invalid type: unit value, expected usize
+    at ignore-listed frames
+⨯ unhandledRejection:  Error: Error: invalid type: unit value, expected usize
+    at ignore-listed frames
+Error: Error: invalid type: unit value, expected usize
+    at ignore-listed frames
+⨯ unhandledRejection: Error: Error: invalid type: unit value, expected usize
+    at ignore-listed frames
+⨯ unhandledRejection:  Error: Error: invalid type: unit value, expected usize
+    at ignore-listed frames
+Error: Error: invalid type: unit value, expected usize
+    at ignore-listed frames
+⨯ unhandledRejection: Error: Error: invalid type: unit value, expected usize
+    at ignore-listed frames
+⨯ unhandledRejection:  Error: Error: invalid type: unit value, expected usize
+    at ignore-listed frames
+Error: Error: invalid type: unit value, expected usize
+    at ignore-listed frames
+⨯ unhandledRejection: Error: Error: invalid type: unit value, expected usize
+    at ignore-listed frames
+⨯ unhandledRejection:  Error: Error: invalid type: unit value, expected usize
+    at ignore-listed frames
+⚠ Fast Refresh had to perform a full reload due to a runtime error.
+Error: Error: invalid type: unit value, expected usize
+    at ignore-listed frames
+⨯ unhandledRejection: Error: Error: invalid type: unit value, expected usize
+    at ignore-listed frames
+⨯ unhandledRejection:  Error: Error: invalid type: unit value, expected usize
+    at ignore-listed frames
+Error: Error: invalid type: unit value, expected usize
+    at ignore-listed frames
+⨯ unhandledRejection: Error: Error: invalid type: unit value, expected usize
+    at ignore-listed frames
+⨯ unhandledRejection:  Error: Error: invalid type: unit value, expected usize
+    at ignore-listed frames
+Error: Error: invalid type: unit value, expected usize
+    at ignore-listed frames
+⨯ unhandledRejection: Error: Error: invalid type: unit value, expected usize
+    at ignore-listed frames
+⨯ unhandledRejection:  Error: Error: invalid type: unit value, expected usize
+    at ignore-listed frames
+Error: Error: invalid type: unit value, expected usize
+    at ignore-listed frames
+⨯ unhandledRejection: Error: Error: invalid type: unit value, expected usize
+    at ignore-listed frames
+⨯ unhandledRejection:  Error: Error: invalid type: unit value, expected usize
+    at ignore-listed frames
+Error: Error: invalid type: unit value, expected usize
+    at ignore-listed frames
+⨯ unhandledRejection: Error: Error: invalid type: unit value, expected usize
+    at ignore-listed frames
+⨯ unhandledRejection:  Error: Error: invalid type: unit value, expected usize
+    at ignore-listed frames
+[browser] Uncaught ReferenceError: IdentityModal is not defined
+    at ClientPortal (webpack-internal:///(app-pages-browser)/./components/client/ClientPortal.tsx:12093:89)
+    at AppShell (webpack-internal:///(app-pages-browser)/./components/AppShell.tsx:518:125)
+    at Home (about://React/Server/webpack-internal:///(rsc)/./app/page.tsx?4:11:87)
+[browser] Uncaught ReferenceError: IdentityModal is not defined
+    at ClientPortal (webpack-internal:///(app-pages-browser)/./components/client/ClientPortal.tsx:12093:89)
+    at AppShell (webpack-internal:///(app-pages-browser)/./components/AppShell.tsx:518:125)
+    at Home (about://React/Server/webpack-internal:///(rsc)/./app/page.tsx?4:11:87)
+[browser] Uncaught ReferenceError: IdentityModal is not defined
+    at ClientPortal (webpack-internal:///(app-pages-browser)/./components/client/ClientPortal.tsx:12093:89)
+    at AppShell (webpack-internal:///(app-pages-browser)/./components/AppShell.tsx:518:125)
+    at Home (about://React/Server/webpack-internal:///(rsc)/./app/page.tsx?4:11:87)
+Error: Error: invalid type: unit value, expected usize
+    at ignore-listed frames
+⨯ unhandledRejection: Error: Error: invalid type: unit value, expected usize
+    at ignore-listed frames
+⨯ unhandledRejection:  Error: Error: invalid type: unit value, expected usize
+    at ignore-listed frames
+Error: Error: invalid type: unit value, expected usize
+    at ignore-listed frames
+⨯ unhandledRejection: Error: Error: invalid type: unit value, expected usize
+    at ignore-listed frames
+⨯ unhandledRejection:  Error: Error: invalid type: unit value, expected usize
+    at ignore-listed frames
+Error: Error: invalid type: unit value, expected usize
+    at ignore-listed frames
+⨯ unhandledRejection: Error: Error: invalid type: unit value, expected usize
+    at ignore-listed frames
+⨯ unhandledRejection:  Error: Error: invalid type: unit value, expected usize
+    at ignore-listed frames
+Error: Error: invalid type: unit value, expected usize
+    at ignore-listed frames
+⨯ unhandledRejection: Error: Error: invalid type: unit value, expected usize
+    at ignore-listed frames
+⨯ unhandledRejection:  Error: Error: invalid type: unit value, expected usize
+    at ignore-listed frames
+Error: Error: invalid type: unit value, expected usize
+    at ignore-listed frames
+⨯ unhandledRejection: Error: Error: invalid type: unit value, expected usize
+    at ignore-listed frames
+⨯ unhandledRejection:  Error: Error: invalid type: unit value, expected usize
+    at ignore-listed frames
+Error: Error: invalid type: unit value, expected usize
+    at ignore-listed frames
+⨯ unhandledRejection: Error: Error: invalid type: unit value, expected usize
+    at ignore-listed frames
+⨯ unhandledRejection:  Error: Error: invalid type: unit value, expected usize
+    at ignore-listed frames
+Error: Error: invalid type: unit value, expected usize
+    at ignore-listed frames
+⨯ unhandledRejection: Error: Error: invalid type: unit value, expected usize
+    at ignore-listed frames
+⨯ unhandledRejection:  Error: Error: invalid type: unit value, expected usize
+    at ignore-listed frames
+Error: Error: invalid type: unit value, expected usize
+    at ignore-listed frames
+⨯ unhandledRejection: Error: Error: invalid type: unit value, expected usize
+    at ignore-listed frames
+⨯ unhandledRejection:  Error: Error: invalid type: unit value, expected usize
+    at ignore-listed frames
+[browser] Uncaught ReferenceError: IdentityModal is not defined
+    at ClientPortal (webpack-internal:///(app-pages-browser)/./components/client/ClientPortal.tsx:12089:89)
+    at AppShell (webpack-internal:///(app-pages-browser)/./components/AppShell.tsx:518:125)
+    at Home (about://React/Server/webpack-internal:///(rsc)/./app/page.tsx?4:11:87)
+[browser] Uncaught ReferenceError: IdentityModal is not defined
+    at ClientPortal (webpack-internal:///(app-pages-browser)/./components/client/ClientPortal.tsx:12089:89)
+    at AppShell (webpack-internal:///(app-pages-browser)/./components/AppShell.tsx:518:125)
+    at Home (about://React/Server/webpack-internal:///(rsc)/./app/page.tsx?4:11:87)
+[browser] Uncaught ReferenceError: IdentityModal is not defined
+    at ClientPortal (webpack-internal:///(app-pages-browser)/./components/client/ClientPortal.tsx:12089:89)
+    at AppShell (webpack-internal:///(app-pages-browser)/./components/AppShell.tsx:518:125)
+    at Home (about://React/Server/webpack-internal:///(rsc)/./app/page.tsx?4:11:87)
+Error: Error: invalid type: unit value, expected usize
+    at ignore-listed frames
+⨯ unhandledRejection: Error: Error: invalid type: unit value, expected usize
+    at ignore-listed frames
+⨯ unhandledRejection:  Error: Error: invalid type: unit value, expected usize
+    at ignore-listed frames
+[browser] Uncaught ReferenceError: IdentityModal is not defined
+    at ClientPortal (webpack-internal:///(app-pages-browser)/./components/client/ClientPortal.tsx:12089:89)
+    at AppShell (webpack-internal:///(app-pages-browser)/./components/AppShell.tsx:518:125)
+    at Home (about://React/Server/webpack-internal:///(rsc)/./app/page.tsx?4:11:87)
+Error: Error: invalid type: unit value, expected usize
+    at ignore-listed frames
+⨯ unhandledRejection: Error: Error: invalid type: unit value, expected usize
+    at ignore-listed frames
+⨯ unhandledRejection:  Error: Error: invalid type: unit value, expected usize
+    at ignore-listed frames
+Error: Error: invalid type: unit value, expected usize
+    at ignore-listed frames
+⨯ unhandledRejection: Error: Error: invalid type: unit value, expected usize
+    at ignore-listed frames
+⨯ unhandledRejection:  Error: Error: invalid type: unit value, expected usize
+    at ignore-listed frames
+Error: Error: invalid type: unit value, expected usize
+    at ignore-listed frames
+⨯ unhandledRejection: Error: Error: invalid type: unit value, expected usize
+    at ignore-listed frames
+⨯ unhandledRejection:  Error: Error: invalid type: unit value, expected usize
+    at ignore-listed frames
+Error: Error: invalid type: unit value, expected usize
+    at ignore-listed frames
+⨯ unhandledRejection: Error: Error: invalid type: unit value, expected usize
+    at ignore-listed frames
+⨯ unhandledRejection:  Error: Error: invalid type: unit value, expected usize
+    at ignore-listed frames
+Error: Error: invalid type: unit value, expected usize
+    at ignore-listed frames
+⨯ unhandledRejection: Error: Error: invalid type: unit value, expected usize
+    at ignore-listed frames
+⨯ unhandledRejection:  Error: Error: invalid type: unit value, expected usize
+    at ignore-listed frames
+Error: Error: invalid type: unit value, expected usize
+    at ignore-listed frames
+⨯ unhandledRejection: Error: Error: invalid type: unit value, expected usize
+    at ignore-listed frames
+⨯ unhandledRejection:  Error: Error: invalid type: unit value, expected usize
+    at ignore-listed frames
+Error: Error: invalid type: unit value, expected usize
+    at ignore-listed frames
+⨯ unhandledRejection: Error: Error: invalid type: unit value, expected usize
+    at ignore-listed frames
+⨯ unhandledRejection:  Error: Error: invalid type: unit value, expected usize
+    at ignore-listed frames
+Error: Error: invalid type: unit value, expected usize
+    at ignore-listed frames
+⨯ unhandledRejection: Error: Error: invalid type: unit value, expected usize
+    at ignore-listed frames
+⨯ unhandledRejection:  Error: Error: invalid type: unit value, expected usize
+    at ignore-listed frames
+[browser] Uncaught ReferenceError: IdentityModal is not defined
+    at ClientPortal (webpack-internal:///(app-pages-browser)/./components/client/ClientPortal.tsx:11393:89)
+    at AppShell (webpack-internal:///(app-pages-browser)/./components/AppShell.tsx:518:125)
+    at Home (about://React/Server/webpack-internal:///(rsc)/./app/page.tsx?4:11:87)
+⚠ Fast Refresh had to perform a full reload due to a runtime error.
+[browser] ./components/client/ClientPortal.tsx
+Error:   x Nullish coalescing operator(??) requires parens when mixing with logical operators
+      ,-[C:\Users\User\Desktop\Task Posting\components\client\ClientPortal.tsx:5359:1]
+ 5356 |       qualityScore: 88,
+ 5357 |       accountStatus: "正常",
+ 5358 |     };
+ 5359 |   const accountStars = starOverrides[currentUser.id] ?? currentUser.stars || 1;
+      :                        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+ 5360 |   const accountExperience = Math.min(1000, currentUser.completed * 10);
+ 5361 | 
+ 5361 |   const currentBalanceRecord = balances.find(
       `----
 
 Caused by:
@@ -33,19 +359,19 @@ Caused by:
     at wasm.wasm.<dyn core[f69e0e472a72c355]::ops::function::FnMut<(_,), Output = _> as wasm_bindgen[d64814e1a33cf728]::closure::WasmClosure>::describe::invoke::<wasm_bindgen[d64814e1a33cf728]::JsValue, ()> (wasm://wasm/wasm.wasm-084a3e6e:wasm-function[34561]:0x14c7a1b)
     at wasm.wasm.closure5233 externref shim (wasm://wasm/wasm.wasm-084a3e6e:wasm-function[35955]:0x14d0e94)
 Import trace for requested module:
-./components/admin/AdminPortal.tsx
+./components/client/ClientPortal.tsx
 ./components/AppShell.tsx 
-[browser] ./components/admin/AdminPortal.tsx
-Error:   x Expected '</', got '}'
-      ,-[C:\Users\User\Desktop\Task Posting\components\admin\AdminPortal.tsx:3070:1]
- 3067 |                       </button>
- 3068 |                     </div>
- 3069 |                   </div>
- 3070 |                 )}
-      :                  ^
- 3071 | 
- 3072 |                 {!needsAssignment && !contractSigned && (
- 3072 |                   <div className="rounded-2xl border border-[#dfcf9e] bg-[#fff9e9] p-5">
+[browser] ./components/client/ClientPortal.tsx
+Error:   x Nullish coalescing operator(??) requires parens when mixing with logical operators
+      ,-[C:\Users\User\Desktop\Task Posting\components\client\ClientPortal.tsx:5359:1]
+ 5356 |       qualityScore: 88,
+ 5357 |       accountStatus: "正常",
+ 5358 |     };
+ 5359 |   const accountStars = starOverrides[currentUser.id] ?? currentUser.stars || 1;
+      :                        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+ 5360 |   const accountExperience = Math.min(1000, currentUser.completed * 10);
+ 5361 | 
+ 5361 |   const currentBalanceRecord = balances.find(
       `----
 
 Caused by:
@@ -58,19 +384,19 @@ Caused by:
     at wasm.wasm.<dyn core[f69e0e472a72c355]::ops::function::FnMut<(_,), Output = _> as wasm_bindgen[d64814e1a33cf728]::closure::WasmClosure>::describe::invoke::<wasm_bindgen[d64814e1a33cf728]::JsValue, ()> (wasm://wasm/wasm.wasm-084a3e6e:wasm-function[34561]:0x14c7a1b)
     at wasm.wasm.closure5233 externref shim (wasm://wasm/wasm.wasm-084a3e6e:wasm-function[35955]:0x14d0e94)
 Import trace for requested module:
-./components/admin/AdminPortal.tsx
+./components/client/ClientPortal.tsx
 ./components/AppShell.tsx 
-⨯ ./components/admin/AdminPortal.tsx
-Error:   x Expected '</', got '}'
-      ,-[C:\Users\User\Desktop\Task Posting\components\admin\AdminPortal.tsx:3070:1]
- 3067 |                       </button>
- 3068 |                     </div>
- 3069 |                   </div>
- 3070 |                 )}
-      :                  ^
- 3071 | 
- 3072 |                 {!needsAssignment && !contractSigned && (
- 3072 |                   <div className="rounded-2xl border border-[#dfcf9e] bg-[#fff9e9] p-5">
+[browser] ./components/client/ClientPortal.tsx
+Error:   x Nullish coalescing operator(??) requires parens when mixing with logical operators
+      ,-[C:\Users\User\Desktop\Task Posting\components\client\ClientPortal.tsx:5359:1]
+ 5356 |       qualityScore: 88,
+ 5357 |       accountStatus: "正常",
+ 5358 |     };
+ 5359 |   const accountStars = starOverrides[currentUser.id] ?? currentUser.stars || 1;
+      :                        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+ 5360 |   const accountExperience = Math.min(1000, currentUser.completed * 10);
+ 5361 | 
+ 5361 |   const currentBalanceRecord = balances.find(
       `----
 
 Caused by:
@@ -83,19 +409,69 @@ Caused by:
     at wasm.wasm.<dyn core[f69e0e472a72c355]::ops::function::FnMut<(_,), Output = _> as wasm_bindgen[d64814e1a33cf728]::closure::WasmClosure>::describe::invoke::<wasm_bindgen[d64814e1a33cf728]::JsValue, ()> (wasm://wasm/wasm.wasm-084a3e6e:wasm-function[34561]:0x14c7a1b)
     at wasm.wasm.closure5233 externref shim (wasm://wasm/wasm.wasm-084a3e6e:wasm-function[35955]:0x14d0e94)
 Import trace for requested module:
-./components/admin/AdminPortal.tsx
+./components/client/ClientPortal.tsx
+./components/AppShell.tsx 
+[browser] ./components/client/ClientPortal.tsx
+Error:   x Nullish coalescing operator(??) requires parens when mixing with logical operators
+      ,-[C:\Users\User\Desktop\Task Posting\components\client\ClientPortal.tsx:5359:1]
+ 5356 |       qualityScore: 88,
+ 5357 |       accountStatus: "正常",
+ 5358 |     };
+ 5359 |   const accountStars = starOverrides[currentUser.id] ?? currentUser.stars || 1;
+      :                        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+ 5360 |   const accountExperience = Math.min(1000, currentUser.completed * 10);
+ 5361 | 
+ 5361 |   const currentBalanceRecord = balances.find(
+      `----
+
+Caused by:
+    0: failed to process js file
+    1: Syntax Error
+    at wasm.wasm.__wbindgen_error_new externref shim (wasm://wasm/wasm.wasm-084a3e6e:wasm-function[35092]:0x14cb866)
+    at wasm.wasm.wasm[1883d881a7905053]::transform_sync (wasm://wasm/wasm.wasm-084a3e6e:wasm-function[1005]:0x666203)
+    at wasm.wasm.wasm_bindgen_futures[9d7b310d6153a321]::future_to_promise::<wasm[1883d881a7905053]::transform::{closure#0}>::{closure#0}::{closure#0} (wasm://wasm/wasm.wasm-084a3e6e:wasm-function[13850]:0x11b9878)
+    at wasm.wasm.<wasm_bindgen_futures[9d7b310d6153a321]::queue::Queue>::new::{closure#0} (wasm://wasm/wasm.wasm-084a3e6e:wasm-function[9603]:0xff85b8)
+    at wasm.wasm.<dyn core[f69e0e472a72c355]::ops::function::FnMut<(_,), Output = _> as wasm_bindgen[d64814e1a33cf728]::closure::WasmClosure>::describe::invoke::<wasm_bindgen[d64814e1a33cf728]::JsValue, ()> (wasm://wasm/wasm.wasm-084a3e6e:wasm-function[34561]:0x14c7a1b)
+    at wasm.wasm.closure5233 externref shim (wasm://wasm/wasm.wasm-084a3e6e:wasm-function[35955]:0x14d0e94)
+Import trace for requested module:
+./components/client/ClientPortal.tsx
+./components/AppShell.tsx 
+⨯ ./components/client/ClientPortal.tsx
+Error:   x Nullish coalescing operator(??) requires parens when mixing with logical operators
+      ,-[C:\Users\User\Desktop\Task Posting\components\client\ClientPortal.tsx:5359:1]
+ 5356 |       qualityScore: 88,
+ 5357 |       accountStatus: "正常",
+ 5358 |     };
+ 5359 |   const accountStars = starOverrides[currentUser.id] ?? currentUser.stars || 1;
+      :                        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+ 5360 |   const accountExperience = Math.min(1000, currentUser.completed * 10);
+ 5361 | 
+ 5361 |   const currentBalanceRecord = balances.find(
+      `----
+
+Caused by:
+    0: failed to process js file
+    1: Syntax Error
+    at wasm.wasm.__wbindgen_error_new externref shim (wasm://wasm/wasm.wasm-084a3e6e:wasm-function[35092]:0x14cb866)
+    at wasm.wasm.wasm[1883d881a7905053]::transform_sync (wasm://wasm/wasm.wasm-084a3e6e:wasm-function[1005]:0x666203)
+    at wasm.wasm.wasm_bindgen_futures[9d7b310d6153a321]::future_to_promise::<wasm[1883d881a7905053]::transform::{closure#0}>::{closure#0}::{closure#0} (wasm://wasm/wasm.wasm-084a3e6e:wasm-function[13850]:0x11b9878)
+    at wasm.wasm.<wasm_bindgen_futures[9d7b310d6153a321]::queue::Queue>::new::{closure#0} (wasm://wasm/wasm.wasm-084a3e6e:wasm-function[9603]:0xff85b8)
+    at wasm.wasm.<dyn core[f69e0e472a72c355]::ops::function::FnMut<(_,), Output = _> as wasm_bindgen[d64814e1a33cf728]::closure::WasmClosure>::describe::invoke::<wasm_bindgen[d64814e1a33cf728]::JsValue, ()> (wasm://wasm/wasm.wasm-084a3e6e:wasm-function[34561]:0x14c7a1b)
+    at wasm.wasm.closure5233 externref shim (wasm://wasm/wasm.wasm-084a3e6e:wasm-function[35955]:0x14d0e94)
+Import trace for requested module:
+./components/client/ClientPortal.tsx
 ./components/AppShell.tsx
-[browser] ./components/admin/AdminPortal.tsx
-Error:   x Expected '</', got '}'
-      ,-[C:\Users\User\Desktop\Task Posting\components\admin\AdminPortal.tsx:3070:1]
- 3067 |                       </button>
- 3068 |                     </div>
- 3069 |                   </div>
- 3070 |                 )}
-      :                  ^
- 3071 | 
- 3072 |                 {!needsAssignment && !contractSigned && (
- 3072 |                   <div className="rounded-2xl border border-[#dfcf9e] bg-[#fff9e9] p-5">
+[browser] ./components/client/ClientPortal.tsx
+Error:   x Nullish coalescing operator(??) requires parens when mixing with logical operators
+      ,-[C:\Users\User\Desktop\Task Posting\components\client\ClientPortal.tsx:5359:1]
+ 5356 |       qualityScore: 88,
+ 5357 |       accountStatus: "正常",
+ 5358 |     };
+ 5359 |   const accountStars = starOverrides[currentUser.id] ?? currentUser.stars || 1;
+      :                        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+ 5360 |   const accountExperience = Math.min(1000, currentUser.completed * 10);
+ 5361 | 
+ 5361 |   const currentBalanceRecord = balances.find(
       `----
 
 Caused by:
@@ -108,5 +484,266 @@ Caused by:
     at wasm.wasm.<dyn core[f69e0e472a72c355]::ops::function::FnMut<(_,), Output = _> as wasm_bindgen[d64814e1a33cf728]::closure::WasmClosure>::describe::invoke::<wasm_bindgen[d64814e1a33cf728]::JsValue, ()> (wasm://wasm/wasm.wasm-084a3e6e:wasm-function[34561]:0x14c7a1b)
     at wasm.wasm.closure5233 externref shim (wasm://wasm/wasm.wasm-084a3e6e:wasm-function[35955]:0x14d0e94)
 Import trace for requested module:
-./components/admin/AdminPortal.tsx
+./components/client/ClientPortal.tsx
 ./components/AppShell.tsx 
+[browser] ./components/client/ClientPortal.tsx
+Error:   x Nullish coalescing operator(??) requires parens when mixing with logical operators
+      ,-[C:\Users\User\Desktop\Task Posting\components\client\ClientPortal.tsx:5359:1]
+ 5356 |       qualityScore: 88,
+ 5357 |       accountStatus: "正常",
+ 5358 |     };
+ 5359 |   const accountStars = starOverrides[currentUser.id] ?? currentUser.stars || 1;
+      :                        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+ 5360 |   const accountExperience = Math.min(1000, currentUser.completed * 10);
+ 5361 | 
+ 5361 |   const currentBalanceRecord = balances.find(
+      `----
+
+Caused by:
+    0: failed to process js file
+    1: Syntax Error
+    at wasm.wasm.__wbindgen_error_new externref shim (wasm://wasm/wasm.wasm-084a3e6e:wasm-function[35092]:0x14cb866)
+    at wasm.wasm.wasm[1883d881a7905053]::transform_sync (wasm://wasm/wasm.wasm-084a3e6e:wasm-function[1005]:0x666203)
+    at wasm.wasm.wasm_bindgen_futures[9d7b310d6153a321]::future_to_promise::<wasm[1883d881a7905053]::transform::{closure#0}>::{closure#0}::{closure#0} (wasm://wasm/wasm.wasm-084a3e6e:wasm-function[13850]:0x11b9878)
+    at wasm.wasm.<wasm_bindgen_futures[9d7b310d6153a321]::queue::Queue>::new::{closure#0} (wasm://wasm/wasm.wasm-084a3e6e:wasm-function[9603]:0xff85b8)
+    at wasm.wasm.<dyn core[f69e0e472a72c355]::ops::function::FnMut<(_,), Output = _> as wasm_bindgen[d64814e1a33cf728]::closure::WasmClosure>::describe::invoke::<wasm_bindgen[d64814e1a33cf728]::JsValue, ()> (wasm://wasm/wasm.wasm-084a3e6e:wasm-function[34561]:0x14c7a1b)
+    at wasm.wasm.closure5233 externref shim (wasm://wasm/wasm.wasm-084a3e6e:wasm-function[35955]:0x14d0e94)
+Import trace for requested module:
+./components/client/ClientPortal.tsx
+./components/AppShell.tsx 
+[browser] ./components/client/ClientPortal.tsx
+Error:   x Nullish coalescing operator(??) requires parens when mixing with logical operators
+      ,-[C:\Users\User\Desktop\Task Posting\components\client\ClientPortal.tsx:5359:1]
+ 5356 |       qualityScore: 88,
+ 5357 |       accountStatus: "正常",
+ 5358 |     };
+ 5359 |   const accountStars = starOverrides[currentUser.id] ?? currentUser.stars || 1;
+      :                        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+ 5360 |   const accountExperience = Math.min(1000, currentUser.completed * 10);
+ 5361 | 
+ 5361 |   const currentBalanceRecord = balances.find(
+      `----
+
+Caused by:
+    0: failed to process js file
+    1: Syntax Error
+    at wasm.wasm.__wbindgen_error_new externref shim (wasm://wasm/wasm.wasm-084a3e6e:wasm-function[35092]:0x14cb866)
+    at wasm.wasm.wasm[1883d881a7905053]::transform_sync (wasm://wasm/wasm.wasm-084a3e6e:wasm-function[1005]:0x666203)
+    at wasm.wasm.wasm_bindgen_futures[9d7b310d6153a321]::future_to_promise::<wasm[1883d881a7905053]::transform::{closure#0}>::{closure#0}::{closure#0} (wasm://wasm/wasm.wasm-084a3e6e:wasm-function[13850]:0x11b9878)
+    at wasm.wasm.<wasm_bindgen_futures[9d7b310d6153a321]::queue::Queue>::new::{closure#0} (wasm://wasm/wasm.wasm-084a3e6e:wasm-function[9603]:0xff85b8)
+    at wasm.wasm.<dyn core[f69e0e472a72c355]::ops::function::FnMut<(_,), Output = _> as wasm_bindgen[d64814e1a33cf728]::closure::WasmClosure>::describe::invoke::<wasm_bindgen[d64814e1a33cf728]::JsValue, ()> (wasm://wasm/wasm.wasm-084a3e6e:wasm-function[34561]:0x14c7a1b)
+    at wasm.wasm.closure5233 externref shim (wasm://wasm/wasm.wasm-084a3e6e:wasm-function[35955]:0x14d0e94)
+Import trace for requested module:
+./components/client/ClientPortal.tsx
+./components/AppShell.tsx 
+[browser] ./components/client/ClientPortal.tsx
+Error:   x Nullish coalescing operator(??) requires parens when mixing with logical operators
+      ,-[C:\Users\User\Desktop\Task Posting\components\client\ClientPortal.tsx:5359:1]
+ 5356 |       qualityScore: 88,
+ 5357 |       accountStatus: "正常",
+ 5358 |     };
+ 5359 |   const accountStars = starOverrides[currentUser.id] ?? currentUser.stars || 1;
+      :                        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+ 5360 |   const accountExperience = Math.min(1000, currentUser.completed * 10);
+ 5361 | 
+ 5361 |   const currentBalanceRecord = balances.find(
+      `----
+
+Caused by:
+    0: failed to process js file
+    1: Syntax Error
+    at wasm.wasm.__wbindgen_error_new externref shim (wasm://wasm/wasm.wasm-084a3e6e:wasm-function[35092]:0x14cb866)
+    at wasm.wasm.wasm[1883d881a7905053]::transform_sync (wasm://wasm/wasm.wasm-084a3e6e:wasm-function[1005]:0x666203)
+    at wasm.wasm.wasm_bindgen_futures[9d7b310d6153a321]::future_to_promise::<wasm[1883d881a7905053]::transform::{closure#0}>::{closure#0}::{closure#0} (wasm://wasm/wasm.wasm-084a3e6e:wasm-function[13850]:0x11b9878)
+    at wasm.wasm.<wasm_bindgen_futures[9d7b310d6153a321]::queue::Queue>::new::{closure#0} (wasm://wasm/wasm.wasm-084a3e6e:wasm-function[9603]:0xff85b8)
+    at wasm.wasm.<dyn core[f69e0e472a72c355]::ops::function::FnMut<(_,), Output = _> as wasm_bindgen[d64814e1a33cf728]::closure::WasmClosure>::describe::invoke::<wasm_bindgen[d64814e1a33cf728]::JsValue, ()> (wasm://wasm/wasm.wasm-084a3e6e:wasm-function[34561]:0x14c7a1b)
+    at wasm.wasm.closure5233 externref shim (wasm://wasm/wasm.wasm-084a3e6e:wasm-function[35955]:0x14d0e94)
+Import trace for requested module:
+./components/client/ClientPortal.tsx
+./components/AppShell.tsx 
+[browser] ./components/client/ClientPortal.tsx
+Error:   x Nullish coalescing operator(??) requires parens when mixing with logical operators
+      ,-[C:\Users\User\Desktop\Task Posting\components\client\ClientPortal.tsx:5359:1]
+ 5356 |       qualityScore: 88,
+ 5357 |       accountStatus: "正常",
+ 5358 |     };
+ 5359 |   const accountStars = starOverrides[currentUser.id] ?? currentUser.stars || 1;
+      :                        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+ 5360 |   const accountExperience = Math.min(1000, currentUser.completed * 10);
+ 5361 | 
+ 5361 |   const currentBalanceRecord = balances.find(
+      `----
+
+Caused by:
+    0: failed to process js file
+    1: Syntax Error
+    at wasm.wasm.__wbindgen_error_new externref shim (wasm://wasm/wasm.wasm-084a3e6e:wasm-function[35092]:0x14cb866)
+    at wasm.wasm.wasm[1883d881a7905053]::transform_sync (wasm://wasm/wasm.wasm-084a3e6e:wasm-function[1005]:0x666203)
+    at wasm.wasm.wasm_bindgen_futures[9d7b310d6153a321]::future_to_promise::<wasm[1883d881a7905053]::transform::{closure#0}>::{closure#0}::{closure#0} (wasm://wasm/wasm.wasm-084a3e6e:wasm-function[13850]:0x11b9878)
+    at wasm.wasm.<wasm_bindgen_futures[9d7b310d6153a321]::queue::Queue>::new::{closure#0} (wasm://wasm/wasm.wasm-084a3e6e:wasm-function[9603]:0xff85b8)
+    at wasm.wasm.<dyn core[f69e0e472a72c355]::ops::function::FnMut<(_,), Output = _> as wasm_bindgen[d64814e1a33cf728]::closure::WasmClosure>::describe::invoke::<wasm_bindgen[d64814e1a33cf728]::JsValue, ()> (wasm://wasm/wasm.wasm-084a3e6e:wasm-function[34561]:0x14c7a1b)
+    at wasm.wasm.closure5233 externref shim (wasm://wasm/wasm.wasm-084a3e6e:wasm-function[35955]:0x14d0e94)
+Import trace for requested module:
+./components/client/ClientPortal.tsx
+./components/AppShell.tsx 
+⚠ Fast Refresh had to perform a full reload due to a runtime error.
+⚠ Fast Refresh had to perform a full reload due to a runtime error.
+⚠ Fast Refresh had to perform a full reload due to a runtime error.
+⚠ Fast Refresh had to perform a full reload due to a runtime error.
+Error: Error: invalid type: unit value, expected usize
+    at ignore-listed frames
+⨯ unhandledRejection: Error: Error: invalid type: unit value, expected usize
+    at ignore-listed frames
+⨯ unhandledRejection:  Error: Error: invalid type: unit value, expected usize
+    at ignore-listed frames
+Error: Error: invalid type: unit value, expected usize
+    at ignore-listed frames
+⨯ unhandledRejection: Error: Error: invalid type: unit value, expected usize
+    at ignore-listed frames
+⨯ unhandledRejection:  Error: Error: invalid type: unit value, expected usize
+    at ignore-listed frames
+Error: Error: invalid type: unit value, expected usize
+    at ignore-listed frames
+⨯ unhandledRejection: Error: Error: invalid type: unit value, expected usize
+    at ignore-listed frames
+⨯ unhandledRejection:  Error: Error: invalid type: unit value, expected usize
+    at ignore-listed frames
+Error: Error: invalid type: unit value, expected usize
+    at ignore-listed frames
+⨯ unhandledRejection: Error: Error: invalid type: unit value, expected usize
+    at ignore-listed frames
+⨯ unhandledRejection:  Error: Error: invalid type: unit value, expected usize
+    at ignore-listed frames
+⚠ Fast Refresh had to perform a full reload due to a runtime error.
+Error: Error: invalid type: unit value, expected usize
+    at ignore-listed frames
+⨯ unhandledRejection: Error: Error: invalid type: unit value, expected usize
+    at ignore-listed frames
+⨯ unhandledRejection:  Error: Error: invalid type: unit value, expected usize
+    at ignore-listed frames
+⚠ Fast Refresh had to perform a full reload due to a runtime error.
+Error: Error: invalid type: unit value, expected usize
+    at ignore-listed frames
+⨯ unhandledRejection: Error: Error: invalid type: unit value, expected usize
+    at ignore-listed frames
+⨯ unhandledRejection:  Error: Error: invalid type: unit value, expected usize
+    at ignore-listed frames
+Error: Error: invalid type: unit value, expected usize
+    at ignore-listed frames
+⨯ unhandledRejection: Error: Error: invalid type: unit value, expected usize
+    at ignore-listed frames
+⨯ unhandledRejection:  Error: Error: invalid type: unit value, expected usize
+    at ignore-listed frames
+⚠ Fast Refresh had to perform a full reload due to a runtime error.
+Error: Error: invalid type: unit value, expected usize
+    at ignore-listed frames
+⨯ unhandledRejection: Error: Error: invalid type: unit value, expected usize
+    at ignore-listed frames
+⨯ unhandledRejection:  Error: Error: invalid type: unit value, expected usize
+    at ignore-listed frames
+Error: Error: invalid type: unit value, expected usize
+    at ignore-listed frames
+⨯ unhandledRejection: Error: Error: invalid type: unit value, expected usize
+    at ignore-listed frames
+⨯ unhandledRejection:  Error: Error: invalid type: unit value, expected usize
+    at ignore-listed frames
+Error: Error: invalid type: unit value, expected usize
+    at ignore-listed frames
+⨯ unhandledRejection: Error: Error: invalid type: unit value, expected usize
+    at ignore-listed frames
+⨯ unhandledRejection:  Error: Error: invalid type: unit value, expected usize
+    at ignore-listed frames
+Error: Error: invalid type: unit value, expected usize
+    at ignore-listed frames
+⨯ unhandledRejection: Error: Error: invalid type: unit value, expected usize
+    at ignore-listed frames
+⨯ unhandledRejection:  Error: Error: invalid type: unit value, expected usize
+    at ignore-listed frames
+Error: Error: invalid type: unit value, expected usize
+    at ignore-listed frames
+⨯ unhandledRejection: Error: Error: invalid type: unit value, expected usize
+    at ignore-listed frames
+⨯ unhandledRejection:  Error: Error: invalid type: unit value, expected usize
+    at ignore-listed frames
+⚠ Fast Refresh had to perform a full reload due to a runtime error.
+⚠ Fast Refresh had to perform a full reload due to a runtime error.
+⨯ SyntaxError: Unexpected end of JSON input
+    at JSON.parse (<anonymous>) {
+  page: '/'
+}
+⨯ SyntaxError: Unexpected end of JSON input
+    at JSON.parse (<anonymous>) {
+  page: '/'
+}
+⨯ SyntaxError: Unexpected end of JSON input
+    at JSON.parse (<anonymous>) {
+  page: '/'
+}
+[browser] Uncaught ReferenceError: fee is not defined
+    at WalletPage (webpack-internal:///(app-pages-browser)/./components/client/ClientPortal.tsx:5501:61)
+    at PersonalCenter (webpack-internal:///(app-pages-browser)/./components/client/ClientPortal.tsx:10961:91)
+    at ClientPortal (webpack-internal:///(app-pages-browser)/./components/client/ClientPortal.tsx:11298:98)
+    at AppShell (webpack-internal:///(app-pages-browser)/./components/AppShell.tsx:826:125)
+    at Home (about://React/Server/webpack-internal:///(rsc)/./app/page.tsx?4:11:87)
+[browser] Uncaught ReferenceError: fee is not defined
+    at WalletPage (webpack-internal:///(app-pages-browser)/./components/client/ClientPortal.tsx:5501:61)
+    at PersonalCenter (webpack-internal:///(app-pages-browser)/./components/client/ClientPortal.tsx:10961:91)
+    at ClientPortal (webpack-internal:///(app-pages-browser)/./components/client/ClientPortal.tsx:11298:98)
+    at AppShell (webpack-internal:///(app-pages-browser)/./components/AppShell.tsx:826:125)
+    at Home (about://React/Server/webpack-internal:///(rsc)/./app/page.tsx?4:11:87)
+[browser] Uncaught ReferenceError: fee is not defined
+    at WalletPage (webpack-internal:///(app-pages-browser)/./components/client/ClientPortal.tsx:5501:61)
+    at PersonalCenter (webpack-internal:///(app-pages-browser)/./components/client/ClientPortal.tsx:10890:91)
+    at ClientPortal (webpack-internal:///(app-pages-browser)/./components/client/ClientPortal.tsx:11227:98)
+    at AppShell (webpack-internal:///(app-pages-browser)/./components/AppShell.tsx:826:125)
+    at Home (about://React/Server/webpack-internal:///(rsc)/./app/page.tsx?4:11:87)
+[browser] Uncaught ReferenceError: fee is not defined
+    at WalletPage (webpack-internal:///(app-pages-browser)/./components/client/ClientPortal.tsx:5501:61)
+    at PersonalCenter (webpack-internal:///(app-pages-browser)/./components/client/ClientPortal.tsx:10890:91)
+    at ClientPortal (webpack-internal:///(app-pages-browser)/./components/client/ClientPortal.tsx:11227:98)
+    at AppShell (webpack-internal:///(app-pages-browser)/./components/AppShell.tsx:826:125)
+    at Home (about://React/Server/webpack-internal:///(rsc)/./app/page.tsx?4:11:87)
+[browser] Uncaught ReferenceError: fee is not defined
+    at WalletPage (webpack-internal:///(app-pages-browser)/./components/client/ClientPortal.tsx:5501:61)
+    at PersonalCenter (webpack-internal:///(app-pages-browser)/./components/client/ClientPortal.tsx:10890:91)
+    at ClientPortal (webpack-internal:///(app-pages-browser)/./components/client/ClientPortal.tsx:11227:98)
+    at AppShell (webpack-internal:///(app-pages-browser)/./components/AppShell.tsx:826:125)
+    at Home (about://React/Server/webpack-internal:///(rsc)/./app/page.tsx?4:11:87)
+⚠ Fast Refresh had to perform a full reload due to a runtime error.
+[browser] Uncaught ReferenceError: fee is not defined
+    at WalletPage (webpack-internal:///(app-pages-browser)/./components/client/ClientPortal.tsx:5501:61)
+    at PersonalCenter (webpack-internal:///(app-pages-browser)/./components/client/ClientPortal.tsx:10899:91)
+    at ClientPortal (webpack-internal:///(app-pages-browser)/./components/client/ClientPortal.tsx:11236:98)
+    at AppShell (webpack-internal:///(app-pages-browser)/./components/AppShell.tsx:826:125)
+    at Home (about://React/Server/webpack-internal:///(rsc)/./app/page.tsx?4:11:87)
+[browser] Uncaught ReferenceError: fee is not defined
+    at WalletPage (webpack-internal:///(app-pages-browser)/./components/client/ClientPortal.tsx:5501:61)
+    at PersonalCenter (webpack-internal:///(app-pages-browser)/./components/client/ClientPortal.tsx:10899:91)
+    at ClientPortal (webpack-internal:///(app-pages-browser)/./components/client/ClientPortal.tsx:11236:98)
+    at AppShell (webpack-internal:///(app-pages-browser)/./components/AppShell.tsx:826:125)
+    at Home (about://React/Server/webpack-internal:///(rsc)/./app/page.tsx?4:11:87)
+⚠ Fast Refresh had to perform a full reload. Read more: https://nextjs.org/docs/messages/fast-refresh-reload
+[browser] Uncaught ReferenceError: creators is not defined
+    at AdminPortal (webpack-internal:///(app-pages-browser)/./components/admin/AdminPortal.tsx:14951:37)
+    at AppShell (webpack-internal:///(app-pages-browser)/./components/AppShell.tsx:872:103)
+    at Home (about://React/Server/webpack-internal:///(rsc)/./app/page.tsx?4:11:87)
+[browser] Uncaught ReferenceError: creators is not defined
+    at AdminPortal (webpack-internal:///(app-pages-browser)/./components/admin/AdminPortal.tsx:14951:37)
+    at AppShell (webpack-internal:///(app-pages-browser)/./components/AppShell.tsx:872:103)
+    at Home (about://React/Server/webpack-internal:///(rsc)/./app/page.tsx?4:11:87)
+[browser] Uncaught ReferenceError: creators is not defined
+    at AdminPortal (webpack-internal:///(app-pages-browser)/./components/admin/AdminPortal.tsx:15056:37)
+    at AppShell (webpack-internal:///(app-pages-browser)/./components/AppShell.tsx:872:103)
+    at Home (about://React/Server/webpack-internal:///(rsc)/./app/page.tsx?4:11:87)
+[browser] Uncaught ReferenceError: creators is not defined
+    at AdminPortal (webpack-internal:///(app-pages-browser)/./components/admin/AdminPortal.tsx:15056:37)
+    at AppShell (webpack-internal:///(app-pages-browser)/./components/AppShell.tsx:872:103)
+    at Home (about://React/Server/webpack-internal:///(rsc)/./app/page.tsx?4:11:87)
+[browser] Uncaught ReferenceError: creators is not defined
+    at AdminPortal (webpack-internal:///(app-pages-browser)/./components/admin/AdminPortal.tsx:15056:37)
+    at AppShell (webpack-internal:///(app-pages-browser)/./components/AppShell.tsx:872:103)
+    at Home (about://React/Server/webpack-internal:///(rsc)/./app/page.tsx?4:11:87)
+⨯ SyntaxError: Unexpected end of JSON input
+    at JSON.parse (<anonymous>) {
+  page: '/'
+}

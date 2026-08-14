@@ -3364,7 +3364,7 @@
 
     <div class="disclaimer" role="note">
       <span aria-hidden="true">♢</span>
-      <span>演示环境：链上交易、KYC、钱包风险与通知均为可切换 Mock，不会产生真实资金或身份验证。</span>
+      <span>演示环境：链上交易、钱包风险与通知均为可切换 Mock，不会产生真实资金。</span>
       <span class="demo-account">✓ creator-demo-all · 全权限已开启</span>
       <span class="audit-count">本次会话审计事件 <strong id="audit-count">18</strong></span>
     </div>
@@ -3736,9 +3736,7 @@
         statusFilter: "全部状态",
         accountOpen: false,
         authRegistered: false,
-        realNameVerified: false,
         authEmail: "",
-        authName: "",
         authPendingAction: null,
         developerOpen: false,
         appliedTaskIds: [],
@@ -3905,8 +3903,8 @@
         return `<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${paths[name] || ""}</svg>`;
       }
 
-      function clientIdentityReady() {
-        return state.authRegistered && state.realNameVerified;
+      function clientAccountReady() {
+        return state.authRegistered;
       }
 
       function holdForAuth(action, payload = {}) {
@@ -4165,7 +4163,7 @@
       }
 
       function renderClient() {
-        const visitor = !clientIdentityReady();
+        const visitor = !clientAccountReady();
         const nav = [
           ["market", "discover", "任务池"],
           ["applications", "submit", "邀请任务列表"],
@@ -4220,9 +4218,9 @@
                         <div class="account-menu">
                           <div class="account-menu-head">
                             <span class="client-avatar client-avatar-guest">访</span>
-                            <span><strong>游客浏览模式</strong><small style="display:block;color:var(--muted);font-size: 11px;margin-top:2px">可查看任务，接单前需注册并实名</small></span>
+                            <span><strong>游客浏览模式</strong><small style="display:block;color:var(--muted);font-size: 11px;margin-top:2px">可查看任务，接单前需注册</small></span>
                           </div>
-                          <button type="button" data-action="open-auth">${clientIcon("profile")} 注册并实名认证</button>
+                          <button type="button" data-action="open-auth">${clientIcon("profile")} 注册账号</button>
                         </div>
                       `
                         : `
@@ -4739,7 +4737,6 @@
               <div class="panel-header"><div><h2>账号与安全</h2><p>关键账户状态集中展示</p></div>${badge("安全状态正常", "success")}</div>
               <div class="detail-body">
                 <dl class="detail-list">
-                  <div class="detail-row"><dt>身份认证</dt><dd>${badge("已通过", "success")}</dd></div>
                   <div class="detail-row"><dt>收款钱包</dt><dd>0x91A8••••7C2F</dd></div>
                   <div class="detail-row"><dt>剧本访问权限</dt><dd>${badge(state.mock.scriptAccess)}</dd></div>
                   <div class="detail-row"><dt>任务时区</dt><dd>Asia/Shanghai</dd></div>
@@ -4756,7 +4753,7 @@
         ["tasks", "任", "任务管理", "创建、分配与内容审核"],
         ["users", "用", "用户与星级", "入驻审核、履约档案与审批"],
         ["settlement", "账", "结算中心", "提现复核与模拟链上"],
-        ["risk", "风", "风控与合规", "KYC、钱包与访问异常"],
+        ["risk", "风", "风控与合规", "钱包与访问异常"],
         ["permissions", "权", "权限与审计", "矩阵、事件与证据"],
       ];
 
@@ -4777,7 +4774,7 @@
                 <span class="admin-brand-mark">集</span>
                 <span><strong>集光任务</strong><small>OPERATIONS</small></span>
               </div>
-              <div class="admin-mock"><strong>● LOCAL MOCK ENV</strong><small>无真实资金、KYC 或站外通知</small></div>
+              <div class="admin-mock"><strong>● LOCAL MOCK ENV</strong><small>无真实资金或站外通知</small></div>
               <nav class="admin-nav" aria-label="管理端主导航">
                 ${adminNavigation
                   .map(
@@ -5311,7 +5308,7 @@
           ["RISK-2029", "地区受限", "陈默", "接单与提现已阻止", "已完成"],
         ];
         return `
-          <div class="admin-page-title"><div><h1>风控与合规</h1><p>处置 KYC、钱包、异常访问和疑似泄密事件；页面不展示内部风控阈值。</p></div></div>
+          <div class="admin-page-title"><div><h1>风控与合规</h1><p>处置钱包、异常访问和疑似泄密事件；页面不展示内部风控阈值。</p></div></div>
           <div class="metric-grid">
             ${metric("地区受限", "2", "接单与提现已阻止")}
             ${metric("高风险钱包", "1", "提现已自动冻结")}
@@ -5345,23 +5342,19 @@
         if (type === "auth") {
           const pendingTask = taskPoolRecords().find((item) => item.id === payload.taskId || item.id === state.authPendingAction?.taskId);
           const registered = state.authRegistered;
-          const verified = state.realNameVerified;
           modalContent.innerHTML = `
-            <div class="modal-header"><div><h2 id="modal-title">注册并实名认证</h2><p>${pendingTask ? `${pendingTask.title} · ` : ""}浏览无需登录，接单前需完成注册和实名认证</p></div><button class="icon-button" type="button" data-action="close-modal" aria-label="关闭弹窗">×</button></div>
+            <div class="modal-header"><div><h2 id="modal-title">注册账号</h2><p>${pendingTask ? `${pendingTask.title} · ` : ""}浏览无需登录，接单前需完成注册</p></div><button class="icon-button" type="button" data-action="close-modal" aria-label="关闭弹窗">×</button></div>
             <div class="modal-body">
               <div class="auth-steps">
                 <div class="auth-step ${registered ? "is-done" : "is-active"}"><span class="auth-step-index">${registered ? "✓" : "1"}</span><span><strong>注册账号</strong><small>${registered ? "已完成" : "填写账号信息"}</small></span></div>
-                <div class="auth-step ${verified ? "is-done" : registered ? "is-active" : ""}"><span class="auth-step-index">${verified ? "✓" : "2"}</span><span><strong>实名认证</strong><small>${verified ? "已完成" : "注册后进行"}</small></span></div>
               </div>
               ${
                 !registered
                   ? `<div class="form-field"><label for="auth-email">注册邮箱</label><input id="auth-email" type="email" value="${escapeHtml(state.authEmail)}" placeholder="输入常用邮箱" /></div><div class="form-field" style="margin-top:14px"><label for="auth-password">设置登录密码</label><input id="auth-password" type="password" placeholder="至少 6 位字符" /></div><div class="parallel-note" style="margin:14px 0 0"><span class="note-symbol">看</span><span>游客可以继续浏览任务池和公开任务详情，注册信息仅用于本地原型演示。</span></div>`
-                  : !verified
-                    ? `<div class="form-field"><label for="auth-real-name">真实姓名</label><input id="auth-real-name" value="${escapeHtml(state.authName || "林知遥")}" placeholder="填写与证件一致的姓名" /></div><div class="form-field" style="margin-top:14px"><label for="auth-id-number">身份证号</label><input id="auth-id-number" inputmode="numeric" placeholder="填写身份证号（原型模拟）" /></div><div class="parallel-note" style="margin:14px 0 0"><span class="note-symbol">证</span><span>完成实名认证后才可以报名、接受邀请和提交试稿。</span></div>`
-                    : `<div class="review-note">账号已完成注册和实名认证，可以继续接单。</div>`
+                  : `<div class="review-note">账号已完成注册，可以继续接单。</div>`
               }
             </div>
-            <div class="modal-footer"><button class="button button-secondary" type="button" data-action="close-modal">稍后再说</button>${!registered ? `<button class="button button-primary" type="button" data-action="confirm-register">下一步：实名认证</button>` : !verified ? `<button class="button button-primary" type="button" data-action="confirm-real-name">完成认证并继续接单</button>` : `<button class="button button-primary" type="button" data-action="close-modal">完成</button>`}</div>
+            <div class="modal-footer"><button class="button button-secondary" type="button" data-action="close-modal">稍后再说</button>${!registered ? `<button class="button button-primary" type="button" data-action="confirm-register">完成注册并继续接单</button>` : `<button class="button button-primary" type="button" data-action="close-modal">完成</button>`}</div>
           `;
         }
         if (type === "task") {
@@ -5400,7 +5393,7 @@
                 ${renderTaskDetailSections(task)}
                 <div class="task-detail-notes">
                   <div class="parallel-note"><span class="note-symbol">${eligible ? "✓" : "!"}</span><span>当前入驻审核：<strong>${state.mock.onboarding}</strong>。只有“已通过”的创作者可以接单和提交试稿。</span></div>
-                  ${!clientIdentityReady() ? `<div class="parallel-note"><span class="note-symbol">访</span><span>当前为游客浏览模式；报名、接受邀请和提交试稿前需先注册并完成实名认证。</span></div>` : ""}
+                  ${!clientAccountReady() ? `<div class="parallel-note"><span class="note-symbol">访</span><span>当前为游客浏览模式；报名、接受邀请和提交试稿前需先注册账号。</span></div>` : ""}
                   <div class="parallel-note"><span class="note-symbol">版</span><span>未入选试稿版权归创作者，公司不得使用；入选并完成线上签约后，由运营上传完整剧本，再开放在线只读权限。</span></div>
                 </div>
               </div>
@@ -5760,7 +5753,7 @@
         if (action === "share-task") showToast("分享链接已生成", "任务详情链接已复制（原型模拟）。", "success");
         if (action === "apply-task" || action === "claim-task") {
           const taskId = button.dataset.taskId;
-          if (!clientIdentityReady()) {
+          if (!clientAccountReady()) {
             holdForAuth("apply-task", { taskId });
             return;
           }
@@ -5768,7 +5761,7 @@
         }
         if (action === "open-trial-submit") {
           const taskId = button.dataset.taskId;
-          if (!clientIdentityReady()) {
+          if (!clientAccountReady()) {
             holdForAuth("open-trial-submit", { taskId });
             return;
           }
@@ -5784,26 +5777,12 @@
           }
           state.authRegistered = true;
           state.authEmail = email;
-          audit();
-          openModal("auth", { taskId: state.authPendingAction?.taskId });
-          showToast("账号注册成功", "下一步完成实名认证后即可继续接单。");
-        }
-        if (action === "confirm-real-name") {
-          const name = document.getElementById("auth-real-name")?.value.trim();
-          const idNumber = document.getElementById("auth-id-number")?.value.trim();
-          if (!name || idNumber.length < 6) {
-            showToast("实名认证信息不完整", "请填写真实姓名和有效证件号码。", "danger");
-            return;
-          }
           const hasPendingAction = Boolean(state.authPendingAction);
-          state.authName = name;
-          state.realNameVerified = true;
-          state.authRegistered = true;
           modal.close();
           audit();
           render();
           if (hasPendingAction) resumeAuthAction();
-          else showToast("实名认证完成", "当前账号已具备报名、接受邀请和提交试稿资格。");
+          else showToast("账号注册成功", "当前账号已具备报名、接受邀请和提交试稿资格。");
         }
         if (action === "mock-trial-file") {
           state.trialFileReady = true;

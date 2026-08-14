@@ -16,7 +16,7 @@ export async function generateMetadata(): Promise<Metadata> {
       default: "远图任务协作平台｜Yuantu",
       template: "%s｜远图 Yuantu",
     },
-    description: "连接创作者与运营团队的任务池、定向邀请、试稿签约、分阶段交付、项目沟通与链上结算平台。",
+    description: "连接创作者与运营团队的接单广场、定向邀请、试稿签约、分阶段交付、项目沟通与链上结算平台。",
     icons: {
       icon: "/favicon.svg",
       shortcut: "/favicon.svg",

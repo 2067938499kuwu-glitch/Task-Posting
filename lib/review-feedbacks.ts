@@ -6,6 +6,8 @@ import { useSyncExternalStore } from "react";
 export interface ReviewAttachment {
   name: string;
   size: number;
+  /** 本地演示上传文件的临时预览地址 */
+  url?: string;
 }
 
 /** 一条驳回 / 返修反馈，供客户端工作台展示 */
